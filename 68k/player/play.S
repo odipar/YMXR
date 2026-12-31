@@ -125,7 +125,7 @@ ymxr_bjump:     jmp     ymxr_bjend(pc,d0.w)
                 movep.w d1,(a2)
                 .endr
 ymxr_bjend:     bra.w   ymxr_played
-; The steps, which the advance calls. a1 is the row and a2 the slot.
+; The advance branches here with the row in a1 and the slot in a2.
 ymxr_bsteps:
                 .endif
                 .if     YMXR_CODED|YMXR_ROWS
@@ -187,7 +187,7 @@ ymxr_shape:     tst.b   d2
 ymxr_stepped    equ     *
                 .if     YMXR_ROWS
                 move.w  d3,BS_COUNT(a2)
-ymxr_bkeep:     bra.w   ymxr_bkept              ; rts unless the block needs a copy
+ymxr_bkeep:     bra.w   ymxr_bkept              ; or ymxr_bwi2
                 .endif
 
 ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,

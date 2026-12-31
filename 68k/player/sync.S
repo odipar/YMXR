@@ -106,7 +106,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 sub.w   d0,SR_SKIP(a5)
                 bsr.w   ymxr_sdisps
                 SLEN
-                rts
+                bra.w   ymxr_bwi2
 \{p}again:      lea     SR_BASE(a1),a3
                 lea     SR_SROW(a3),a4
                 move.w  SR_BITS(a3),d4
@@ -594,8 +594,8 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .if     YMXR_ROWS
                 lea     ymxr_regs(pc),a5
                 move.l  #$22680000|WS_ROWAT,(a5) ; movea.l WS_ROWAT(a0),a1
-                lea     ymxr_bvoices(pc),a5
-                move.w  #$4E75,(a5)             ; rts
+                lea     ymxr_bvoices+2(pc),a5
+                move.w  #ymxr_bwi2-ymxr_bvoices-2,(a5)
                 lea     ymxr_bagain(pc),a5
                 move.l  #$60000000+((ymxr_frow-ymxr_bagain-2)&$FFFF),(a5) ; bra.w
                 .endif
@@ -674,10 +674,9 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 sub.l   a1,d0
                 move.w  d0,(a1)
                 .if     YMXR_ROWS
-                lea     ymxr_bvoices(pc),a1     ; the advance's branch to the
-                move.w  #$6000,(a1)+            ; voices of the row, and that
-                move.w  -4(a3),d0               ; of play after a change by a
-                bsr.s   .voices                 ; host
+                lea     ymxr_bvoices+2(pc),a1   ; the voices of the row
+                move.w  -4(a3),d0
+                bsr.s   .voices
                 lea     ymxr_bagain+2(pc),a1
                 move.w  -2(a3),d0
                 bsr.s   .voices
