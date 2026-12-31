@@ -46,8 +46,8 @@ ymxr_bwi4:      cmp.w   ($12345678).l,d0        ; the write index
 ymxr_bframe:
 ymxr_bfr2:      lea     ($12345678).l,a1        ; the ring's first byte
                 adda.w  d0,a1                   ; the slot
-                tst.l   (a1)
-                beq.w   ymxr_bover
+ymxr_btest:     tst.l   (a1)                    ; two nops on repeat
+                beq.s   ymxr_bover
                 move.l  a6,-(sp)
                 lea     BS_CODE(a1),a1          ; the row
                 move.l  a1,WS_ROWAT(a0)
@@ -589,7 +589,7 @@ ymxr_bring:     move.w  #SLOT_ROWS,d3
                 move.l  #32766,d0
 .fits:          divu    d3,d0
                 cmp.w   #2,d0
-                bcs.s   .small
+                bcs.w   .small
                 move.w  d0,d2
                 movea.l (a3),a2
                 moveq   #0,d1
@@ -611,12 +611,16 @@ ymxr_bring:     move.w  #SLOT_ROWS,d3
                 move.l  WS_ROWS(a6),WS_READS(a6)
                 bne.s   .rows
                 move.w  #RPUSH_END,(a2)         ; empty subtune
-.rows:          lea     ymxr_rcount(pc),a2
+.rows:          lea     ymxr_btest(pc),a4
+                move.l  #$4A916700+ymxr_bover-ymxr_btest-4,(a4)
+                lea     ymxr_rcount(pc),a2
                 move.w  #$53AE,(a2)             ; subq.l #1,d16(a6)
                 move.l  WS_R(a6),d0
                 cmp.l   WS_RR(a6),d0
                 beq.s   .once
-; On repeat, skip the count. The reader advances through the loop.
+; On repeat, skip the end slot test in play and the row count in the
+; advance.
+                move.l  #$4E714E71,(a4)         ; nop, nop
                 move.w  #$6000+ymxr_rnext-ymxr_rcount-2,(a2)
 .once:
                 lea     ymxr_bsites(pc),a2
