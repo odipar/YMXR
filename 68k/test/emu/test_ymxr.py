@@ -17498,7 +17498,8 @@ def merged_block(name, m):
             if coarse & 0x80:
                 after[2 * v + 1] = coarse & 15
         return bytes(after), sum(1 << v for v in range(3) if columns[2 * v + 1] & 0x20)
-    syncs = m.mu.mem_read(CODE + m.symbols["ymxr_bvoices"], 2) != b"\x4e\x75"
+    disp = m.symbols["ymxr_bvoices"] + 2
+    syncs = m.word(CODE + disp) != (m.symbols["ymxr_bwi2"] - disp) & 0xFFFF
     for at in range(MERGED_FRAMES):
         if m.call("advance", a0=BUFFERED_WS) == 0:
             break

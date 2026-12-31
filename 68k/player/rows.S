@@ -130,7 +130,7 @@ ymxr_events:
                 PIECE   defer3_9
                 EVENT   3,_27,_28
                 ENDPIECE defer3_9
-                bsr.w   ymxr_bsteps             ; the register block
+                bra.w   ymxr_bsteps             ; the register block
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
 ymxr_rcount:    subq.l  #1,WS_READS(a6)
                 beq.s   ymxr_rend               ; last row of a tune played once
@@ -412,8 +412,8 @@ ymxr_bkind:     dc.b    6,$70,6,$70,6,$70,0,0,0,0,0,6,5,$60
 
 ; The advance of a tune that syncs a voice or copies from frame: copies the
 ; register block of the slot at a2 for ymxr_bmerge. Init sets ymxr_bkeep to
-; branch here. If the tune syncs a voice, init also writes a branch over the rts,
-; to the voices of the row (sync.S, SVOICES). a1 is the row, and a3 is past the
+; branch here. For a sync, ymxr_bvoices branches to the voices of the
+; row (sync.S, SVOICES). a1 is the row and a3 is past the
 ; last word of the block. d0 to d5 and a3 to a5 are clobbered.
 ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
                 move.w  a3,d0
@@ -427,8 +427,7 @@ ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
                 .rept   7
                 move.l  (a3)+,(a4)+
                 .endr
-ymxr_bvoices:   rts                             ; or a branch
-                nop
+ymxr_bvoices:   bra.w   ymxr_bwi2               ; or the voices of the row
 
 ; The frame of a tune that syncs a voice or copies from frame. The register
 ; steps of such a tune read the row and the voices of the slot (SVOICES). If a
@@ -548,8 +547,8 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 move.b  (a1)+,d0
                 move.w  d0,(a4)+
 .value:         dbra    d4,.constant
-                lea     ymxr_bkeep(pc),a3
-                move.w  #$4E75,(a3)             ; rts
+                lea     ymxr_bkeep+2(pc),a3
+                move.w  #ymxr_bwi2-ymxr_bkeep-2,(a3)
                 lea     ymxr_frow(pc),a4
                 lea     ymxr_bmost+2(pc),a3
                 move.w  #14,(a3)
@@ -559,8 +558,8 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 movea.l WS_TUNE(a6),a1
                 tst.b   TF_SYNC(a1)             ; a sync
                 bpl.s   .aim
-.merged:        lea     ymxr_bkeep(pc),a3
-                move.w  #$6000,(a3)             ; bra.w ymxr_bkept
+.merged:        lea     ymxr_bkeep+2(pc),a3
+                move.w  #ymxr_bkept-ymxr_bkeep-2,(a3)
                 lea     ymxr_bmerge(pc),a4
 .aim:           lea     ymxr_bfrow+2(pc),a3
                 move.l  a4,d0
