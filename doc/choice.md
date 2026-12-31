@@ -52,9 +52,9 @@ kit](conformance/README.md), each in one SNDH file.
 |---|---:|
 | no effects | 1,156 |
 | effects without these | 3,768 to 7,572 |
-| deferred starts | 2,756 |
+| deferred starts | 2,752 |
 | mappings, cuts or copies from frame | 8,364 to 9,164 |
-| both | 2,780 to 3,200 |
+| both | 2,772 to 3,192 |
 | pitch sources | 7,248 to 10,680 |
 
 ## Tunes with the same samples
