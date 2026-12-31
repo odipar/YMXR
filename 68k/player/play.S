@@ -259,7 +259,12 @@ ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 lea     WS_STATE(a0),a6         ; the state block, for DTX
 ymxr_call:      jmp     ($12345678).l           ; advance (DTX, abi.md 2)
                 .else
-ymxr_call:      rts                             ; nop when play counts rows
+ymxr_call:      nop                             ; bra.s ymxr_counted for a count
+ymxr_next:      movea.l WS_ROWAT(a0),a3
+ymxr_bri4:      move.w  BS_NEXT-BS_CODE(a3),($12345678).l   ; the read index
+                movea.l (sp)+,a6
+                moveq   #0,d0
+                rts
                 .endif
 ymxr_counted:
                 PIECE   claims_1
@@ -269,12 +274,16 @@ ymxr_clsite:    bra.w   ymxr_clpast
                 bsr.w   ymxr_clrun
                 ENDPIECE claims_1
 ymxr_clpast:    subq.l  #1,WS_ROWS(a0)
+                .if     YMXR_ROWS
+                bne.w   ymxr_next
+                .else
                 bne.s   ymxr_next
+                .endif
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
                 .if     YMXR_ROWS
-ymxr_next:      rts
+                bra.w   ymxr_next
                 .else
                 bne.s   ymxr_next
                 rts                             ; none: no row to read

@@ -1196,7 +1196,7 @@ YMXR_init:
                 lea     ymxr_bcall+2(pc),a4     ; in the advance (rows.S)
                 move.l  a3,(a4)
                 lea     ymxr_call(pc),a4
-                move.w  #$4E75,(a4)             ; rts
+                move.w  #$4E71,(a4)             ; nop
                 .else
                 lea     ymxr_call+2(pc),a4
                 move.l  a3,(a4)
@@ -1224,7 +1224,7 @@ YMXR_init:
                 move.w  #BCOUNT_ROWS,(a4)
                 .else
                 .if     YMXR_ROWS
-                move.w  #$4E71,(a4)             ; nop before ymxr_counted
+                move.w  #$6000+ymxr_counted-ymxr_call-2,(a4)
                 .else
                 lea     ymxr_counted(pc),a0
                 move.l  a0,(a4)
