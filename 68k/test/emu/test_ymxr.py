@@ -17538,6 +17538,58 @@ def merged_block(name, m):
     return words
 
 
+def advance_interrupts(work):
+    """Stop or switch just before busy is set. A batch that continues
+    must keep busy set across every frame (BINARIES.md 2.12)."""
+    for path in (CLOCK_TUNE, DEFERRING):
+        file = convert(path, work)[0]
+        body, _, symbols, *_ = from_core(sndh_of([file], [BUF_ON], work), [BUF_ON])
+        for change in ("exit", "init", "batch"):
+            m = Machine(body, symbols, b"", every=True)
+            mu = m.mu
+
+            def start(header):
+                mu.mem_write(header, ring_header(4096, 0))
+                mu.reg_write(UC_M68K_REG_A4, header)
+                m.call("core-init", d0=1, d1=MAGIC_YMXR, d2=MAGIC_YMXR)
+                return mu.reg_read(UC_M68K_REG_A0)
+            entry = start(BUFFERED_HEAD)
+            busy = BUFFERED_HEAD + 12
+            if change == "batch":
+                writes = []
+                mu.hook_add(UC_HOOK_MEM_WRITE,
+                            lambda mu, access, at, size, value, data: writes.append(value & 255),
+                            begin=busy, end=busy)
+                assert m.routine(entry, "advance", d0=2) == 2
+                assert writes == [255, 0], (path, writes)
+                for n in (2, 3, 4):
+                    assert m.word(CODE + symbols["ymxr_bsy%d" % n]) == 0x51F9
+                for _ in range(3):
+                    m.call("core-play")
+                assert writes == [255, 0, 255, 0], (path, writes)
+                assert m.byte(busy) == 0
+                continue
+
+            m.stopped = CODE + symbols["sndh_mark"]
+            sp = m.top - 4
+            mu.mem_write(sp, struct.pack(">I", DONE))
+            mu.reg_write(UC_M68K_REG_A7, sp)
+            mu.reg_write(UC_M68K_REG_D0, 2)
+            mu.emu_start(entry, DONE)
+            assert mu.reg_read(UC_M68K_REG_PC) == m.stopped and m.byte(busy) == 0
+            other = BUFFERED_HEAD + 32
+            if change == "exit":
+                m.inside(lambda: m.call("core-exit"))
+            else:
+                m.inside(lambda: start(other))
+            assert m.resume("advance") == 0
+            assert m.long(BUFFERED_HEAD + 8) == 0 and m.byte(busy) == 0
+            if change == "init":
+                assert m.long(other + 8) == 0 and m.byte(other + 12) == 0
+                assert m.routine(entry, "advance", d0=1) == 1
+                assert m.word(other + 10) != 0
+
+
 def advance_runs(names):
     """Checks the advance and the play call of the buffered player, without
     ticks (-advance). This is check 1 of #473 and the interface of the host
@@ -17567,6 +17619,7 @@ def advance_runs(names):
     (advance_tune)."""
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-advance")
+    advance_interrupts(work)
     played, largest, left, inside = 0, 0, 0, 0
     models = []
     most = buffered_frames()
