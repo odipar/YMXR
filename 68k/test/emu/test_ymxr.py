@@ -19847,6 +19847,36 @@ def joined_at(writes):
     return times
 
 
+def edited_volumes():
+    """The host changes a free voice as Timer A restarts the envelope.
+    Check the volume on both sides of R13 and at the register steps."""
+    rows = range(4)
+    tune = effects_tune("edited volumes", len(rows), [("shape", [13], 0)],
+                        {"A": {r: ("start", 1, 13, 64, RAMP_COUNT, 1, 1, 0) for r in rows}},
+                        registers={"r7": [60, -1, -1, -1], "r8": [12, 16, -1, 11],
+                                   "r9": [16, -1, -1, -1], "r11": [40] * len(rows),
+                                   "r13": [13] * len(rows)})
+    path = built("edited-volumes", tune, checked=True)[0]
+    with tempfile.TemporaryDirectory() as work:
+        base = [MAP_ON] if MAP else []
+        for flags in (base, base + [DEFER_ON]):
+            _, _, m = buffered_pair(path, work, *buffered_builds(flags), 4)
+            for value in (5, 0, 7, 16):
+                assert m.call("advance", a0=BUFFERED_WS) == 1
+                slot = BUFFERED_RING + m.word(BUFFERED_HEAD + 8)
+                block = m.long(slot)
+                count = -struct.unpack(">h", m.mu.mem_read(block + 2, 2))[0] // 6
+                words = dict(struct.iter_unpack("BB", m.mu.mem_read(block + 4, 2 * count)))
+                words[8] = value
+                m.mu.mem_write(block + 4, b"".join(bytes(pair) for pair in words.items()))
+                m.mu.mem_write(block + 2, struct.pack(">h", -6 * len(words)))
+                assert m.call("play", a0=BUFFERED_WS) == 0
+                writes = [(r, v) for r, v in masked(m.psg) if r in (8, 11, 13)]
+                volume, ramp = [(8, value)], [(11, 40), (13, 13)]
+                first = ramp + volume if value & 16 else volume + ramp
+                assert writes == first + volume, (flags, value, writes)
+
+
 def ramps():
     """The length of each run of the envelope where the ticks of an effect
     write R13 (SPEC.md 4.3 step 8), on the linked players with and without
@@ -19855,6 +19885,8 @@ def ramps():
     as much shorter. A voice that leaves the envelope in a row does so before
     R13 (left_late), and one that joins it does so directly after R13
     (joined_at)."""
+    if not LEAN:
+        edited_volumes()
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)

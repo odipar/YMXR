@@ -257,13 +257,74 @@ e_13            equ     *
 ; A volume with the envelope comes after R13, because the voice would play the
 ; end of the old ramp until then. The player without a ring keeps it in
 ; ymxr_ejoins and sets bit 6 of ymxr_ebits (ymxr_ejoin).
+                .if     YMXR_BUFFERED
+; Read R8 to R10 from the block at play, after the host edits it.
+; In a slot of code, replace the volume in the high byte beside each
+; period or shape. Bit 5 marks a voice left to ticks in the previous
+; row. Keep bit 6 for the period and set it for any new join.
+; In a slot of a row, keep the volumes here until EVOL reads them.
+; With copy from frame, ymxr_bmerge already put the edits in the row.
+                .if     YMXR_ROWS
+ymxr_evols:     dc.l    0
+                .endif
+ymxr_ehost:
+                .if     YMXR_CODED
+                lea     BS_COUNT(a3),a4
+                lea     BS_WORDS+22(a3),a2
+                .else
+                lea     BS_COUNT-BS_CODE(a1),a4
+                lea     ymxr_evols(pc),a2
+                clr.l   (a2)
+                .endif
+                move.w  (a4)+,d0
+                beq.s   .done
+.word:          moveq   #0,d1
+                move.b  (a4)+,d1
+                subq.w  #8,d1
+                cmp.w   #3,d1
+                bcc.s   .next
+                .if     YMXR_CODED
+                add.w   d1,d1
+                btst    #5,(a2,d1.w)
+                bne.s   .next
+                move.b  (a4),d2
+                and.b   #$1F,d2
+                or.b    #$80,d2
+                and.b   #$40,(a2,d1.w)
+                or.b    d2,(a2,d1.w)
+                btst    #4,d2
+                beq.s   .next
+                bset    #6,4(a2)
+                .else
+                move.b  (a4),(a2,d1.w)
+                bset    #7,(a2,d1.w)
+                .endif
+.next:          addq.l  #1,a4
+                addq.w  #6,d0
+                bne.s   .word
+.done:          rts
+                .endif
+
 ; EVOL: goes to .no\~ if the row does not write register \rn here.
                 .macro  EVOL    rn,col
+                .if     YMXR_CODED
+                btst    #\rn-8,ymxr_evmask(pc)
+                beq.s   .read\~
+                move.w  #$2000,d0               ; the previous row left it to ticks
+                bra.s   .no\~
+.read\~:
+                .endif
+                .if     YMXR_ROWS
+                move.b  ymxr_evols+\rn-8(pc),d1
+                bmi.s   .found\~
+                .endif
 e\{col}          equ     *
                 move.b  $7FFF(a1),d1
                 bpl.s   .no\~
-                btst    #\rn-8,ymxr_evmask(pc)
+                .if     YMXR_CODED=0
+.found\~:       btst    #\rn-8,ymxr_evmask(pc)
                 bne.s   .no\~
+                .endif
                 btst    #4,d1
                 beq.s   .off\~
                 .if     YMXR_CODED
@@ -328,6 +389,10 @@ ymxr_ewords3:
                 or.w    #$4000,d0
 .fixed:
                 .else
+                .if     YMXR_ROWS
+                bsr.w   ymxr_ehost
+                lea     YM_SELECT.w,a2
+                .endif
                 EVOL    8,_8
                 EVOL    9,_9
                 EVOL    10,_10
@@ -591,7 +656,7 @@ ymxr_pejoin:    EPJOIN  8,0
 
 ; ymxr_pewords: writes the volumes without the envelope, R11 and R12 from the
 ; three words of the slot at a3 (ymxr_ewords3). Returns the word for R13 in d2,
-; and the select register in a2. d0 and d1 are clobbered.
+; and the select register in a2. d0, d1 and a4 are clobbered.
                 .macro  EPVOL   rn,at
                 move.b  BS_WORDS+22+\at(a3),d1
                 bpl.s   .no\~
@@ -611,7 +676,8 @@ ymxr_pejoin:    EPJOIN  8,0
                 movep.w d0,(a2)
 .no\~:
                 .endm
-ymxr_pewords:   lea     YM_SELECT.w,a2
+ymxr_pewords:   bsr.w   ymxr_ehost
+                lea     YM_SELECT.w,a2
                 EPVOL   8,0
                 EPVOL   9,2
                 EPVOL   10,4
