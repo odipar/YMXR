@@ -83,9 +83,8 @@ ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
                 lea     YM_SELECT.w,a2          ; advance of the call before
                                                 ; this one left the image
                 .else
-; The frame of the player with a ring of rows (rows.S). The reader's advance
-; is in the advance of that player, and the jumps to it at ymxr_call and
-; ymxr_next go to an rts.
+; With a ring of rows, YMXR_advance reads the next row. Play returns
+; after the writes and the count for a tune that needs it.
 ymxr_frow:      lea     YM_SELECT.w,a2          ; a1 is the row
                 .endif
                 .endif
@@ -258,8 +257,10 @@ ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 .else
                 .if     YMXR_ROWS=0
                 lea     WS_STATE(a0),a6         ; the state block, for DTX
-                .endif
 ymxr_call:      jmp     ($12345678).l           ; advance (DTX, abi.md 2)
+                .else
+ymxr_call:      rts                             ; nop when play counts rows
+                .endif
 ymxr_counted:
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
@@ -272,9 +273,13 @@ ymxr_clpast:    subq.l  #1,WS_ROWS(a0)
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
+                .if     YMXR_ROWS
+ymxr_next:      rts
+                .else
                 bne.s   ymxr_next
                 rts                             ; none: no row to read
 ymxr_next:      jmp     ($12345678).l           ; DTX advance
+                .endif
                 .endif
 
 ; ymxr_clrun: performs the entries of the claim list for this row (SPEC.md
