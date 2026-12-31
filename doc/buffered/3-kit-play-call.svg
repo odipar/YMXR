@@ -47,11 +47,11 @@
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">sync</text>
 <path d="M232.0,246.0h262.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-262.6z" fill="#7d8a97"><title>sync: without the ring, on average 4,039 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="502.6" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">4,039</text>
-<path d="M232.0,257.0h197.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-197.1z" fill="#162e48"><title>sync: the buffered play call, on average 3,047 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="437.1" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,047</text>
+<path d="M232.0,257.0h196.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-196.0z" fill="#162e48"><title>sync: the buffered play call, on average 3,031 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="436.0" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,031</text>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">sync-copies</text>
 <path d="M232.0,278.0h396.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-396.5z" fill="#7d8a97"><title>sync-copies: without the ring, on average 6,068 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="636.5" y="286.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">6,068</text>
-<path d="M232.0,289.0h295.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-295.2z" fill="#162e48"><title>sync-copies: the buffered play call, on average 4,533 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="535.2" y="297.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">4,533</text>
+<path d="M232.0,289.0h294.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-294.1z" fill="#162e48"><title>sync-copies: the buffered play call, on average 4,517 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="534.1" y="297.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">4,517</text>
 </svg>
