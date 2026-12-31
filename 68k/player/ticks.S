@@ -136,7 +136,7 @@
 ; UNHOOK: drops a deferred start when the player stops. Its hook is in the
 ; running handler, and the next init of the same loaded player would use that
 ; handler. The hooked word is therefore written back, as in a row that drops
-; the start (deferred.S, ymxr_pend). a3 is clobbered.
+; the start (deferred.S, ymxr_pendr). a3 is clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
@@ -150,7 +150,7 @@
 
 ; UNHOOKR: drops a deferred start at a restore, after which the effect can
 ; start again (play.S, ymxr_restore0). It is the drop of a row with a stop
-; (deferred.S, ymxr_pend). If a tick has made the start already, the record
+; (deferred.S, ymxr_pendr). If a tick has made the start already, the record
 ; becomes that of the new source. A later start without a reset of the place
 ; needs this record to read the place. By then the host has the timer again, so
 ; another tick of the effect cannot come in between. a0 and a6 are the
@@ -160,9 +160,9 @@
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
                 movem.l d4-d5/a5,-(sp)
-                moveq   #\i,d4
+                lea     \i*FX_SIZE+WS_FX(a6),a3
                 moveq   #1,d5                   ; dropped
-                bsr.w   ymxr_pend
+                bsr.w   ymxr_pendr
                 movem.l (sp)+,d4-d5/a5
 .no\~:
                 .endif
