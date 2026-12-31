@@ -2146,8 +2146,8 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | cut | -map -dtx7 | 3,000 | 1,641 | 2,362 | 383 | 546 | 2,027 | 2,744 |
 | cuts | -defer -map -dtx7 | 3,000 | 2,935 | 5,090 | 2,824 | 4,180 | 1,115 | 2,080 |
 | copy-from-frame | -map -dtx7 | 3,000 | 3,298 | 5,604 | 674 | 1,400 | 3,698 | 6,314 |
-| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,130 | 5,542 | 2,513 | 3,466 |
-| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,613 | 7,168 | 2,616 | 3,684 |
+| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,119 | 5,378 | 2,513 | 3,466 |
+| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,605 | 7,168 | 2,616 | 3,684 |
 
 **Play and advance for the seven conformance tunes in DTX3 at unit 2
 (cycles)**
@@ -2159,8 +2159,8 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | cut | -map | 3,000 | 1,844 | 2,716 | 383 | 546 | 2,230 | 3,098 |
 | cuts | -defer -map | 3,000 | 3,237 | 5,144 | 2,824 | 4,180 | 1,417 | 2,310 |
 | copy-from-frame | -map | 3,000 | 3,752 | 5,862 | 674 | 1,400 | 4,152 | 6,572 |
-| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,130 | 5,542 | 2,967 | 3,796 |
-| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,613 | 7,168 | 3,178 | 3,834 |
+| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,119 | 5,378 | 2,967 | 3,796 |
+| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,605 | 7,168 | 3,178 | 3,834 |
 
 </details>
 
