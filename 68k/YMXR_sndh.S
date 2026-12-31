@@ -304,22 +304,30 @@ sndh_once:
 ; saved. A tick has to wait for the end of the current instruction. The test
 ; only saves two registers, and its instructions are at most 16 cycles, but
 ; saving fourteen registers is 120 cycles and restoring them 124. Busy is -1
-; from this test on, as in advance itself (BINARIES.md 2.12).
+; from this test through the last frame (BINARIES.md 2.12).
+;
+; A stop between the active test and the write of busy clears sndh_pending.
+; Check it after the write, when an interrupt can no longer change the tune.
+; The old header remains reserved until this call returns.
 sndh_advance:
                 move.l  a0,-(sp)
                 move.l  d1,-(sp)
                 lea     sndh_state(pc),a0
+                st      sndh_pending-sndh_state(a0)
                 btst    #0,(a0)
                 beq.s   .none
                 movea.l ymxr_bri1+2(pc),a0      ; the header's read index
+sndh_mark       equ     *
                 st      4(a0)                   ; busy, at 12 of the header
+                move.b  sndh_pending(pc),d1
+                beq.s   .clear
                 move.w  2(a0),d1                ; the write index
                 movea.l ymxr_bfr1+2(pc),a0      ; the ring's first byte
                 move.w  BS_NEXT(a0,d1.w),d1     ; the slot after the write
                 movea.l ymxr_bri1+2(pc),a0      ; index's, which is the read
                 cmp.w   (a0),d1                 ; index's where the ring is
                 bne.s   .room                   ; full
-                sf      4(a0)                   ; busy
+.clear:         sf      4(a0)                   ; busy
 .none:          move.l  (sp)+,d1
                 movea.l (sp)+,a0
                 moveq   #0,d0
@@ -331,13 +339,15 @@ sndh_advance:
                 move.w  d0,d7                   ; 0 counts down from 2^32
                 moveq   #0,d6
 .frame:         movea.l sndh_pwork+2(pc),a0     ; the workspace
-                bsr     YMXR_advance            ; keeps d6, d7 and a6
+                bsr     ymxr_bwi1               ; one frame with busy set
                 add.l   d0,d6
                 tst.l   d0
                 beq.s   .done
                 subq.l  #1,d7
                 bne.s   .frame
-.done:          move.l  d6,d0
+.done:          movea.l ymxr_bri1+2(pc),a0
+                sf      4(a0)
+                move.l  d6,d0
                 movem.l (sp)+,d1-d7/a0-a6
                 rts
                 .endif
@@ -348,6 +358,9 @@ sndh_spurious:  rte
 
 sndh_state:     dc.b    0
 sndh_claims:    dc.b    0
+                .if     YMXR_BUFFERED
+sndh_pending:   dc.b    0
+                .endif
                 .even
 sndh_saved:     dcb.b   SAV_SIZE,0
 
@@ -566,6 +579,9 @@ sndh_stop:
                 lea     sndh_play(pc),a0
                 move.w  #PLAY_OFF,(a0)
                 clr.b   (a6)
+                .if     YMXR_BUFFERED
+                clr.b   sndh_pending-sndh_state(a6)
+                .endif
                 movea.l sndh_pwork+2(pc),a0     ; the workspace
                 bsr     YMXR_stop
                 move.w  sr,-(sp)
