@@ -187,7 +187,7 @@ ymxr_shape:     tst.b   d2
 ymxr_stepped    equ     *
                 .if     YMXR_ROWS
                 move.w  d3,BS_COUNT(a2)
-                rts
+ymxr_bkeep:     bra.w   ymxr_bkept              ; rts unless the block needs a copy
                 .endif
 
 ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
