@@ -57,7 +57,6 @@ ymxr_bri4:      move.w  BS_NEXT-BS_CODE(a3),($12345678).l   ; the read index pas
                 movea.l (sp)+,a6
 ymxr_breturn:
                 moveq   #0,d0
-ymxr_rts        equ     *
                 rts
 ymxr_bover:     moveq   #-1,d0
                 rts

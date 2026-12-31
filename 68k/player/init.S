@@ -1195,10 +1195,8 @@ YMXR_init:
                 .if     YMXR_ROWS
                 lea     ymxr_bcall+2(pc),a4     ; in the advance (rows.S)
                 move.l  a3,(a4)
-                lea     ymxr_rts(pc),a4
-                lea     ymxr_call+2(pc),a0
-                move.l  a4,(a0)
-                exg     a0,a4
+                lea     ymxr_call(pc),a4
+                move.w  #$4E75,(a4)             ; rts
                 .else
                 lea     ymxr_call+2(pc),a4
                 move.l  a3,(a4)
@@ -1210,9 +1208,7 @@ YMXR_init:
                 lea     ymxr_bcount(pc),a4
                 move.w  #BCOUNT_SKIP,(a4)
                 .else
-                .if     YMXR_ROWS
-                move.l  (a4),ymxr_next-ymxr_call(a4)
-                .else
+                .if     YMXR_ROWS=0
                 lea     ymxr_next+2(pc),a0
                 move.l  a3,(a0)
                 .endif
@@ -1227,8 +1223,12 @@ YMXR_init:
                 .if     YMXR_CODED
                 move.w  #BCOUNT_ROWS,(a4)
                 .else
+                .if     YMXR_ROWS
+                move.w  #$4E71,(a4)             ; nop before ymxr_counted
+                .else
                 lea     ymxr_counted(pc),a0
                 move.l  a0,(a4)
+                .endif
                 .endif
 .repeats:
 

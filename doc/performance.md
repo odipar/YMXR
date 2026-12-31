@@ -2120,7 +2120,7 @@ cheaper, and the overhead is the same.
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
 | `-split`, a pitch source | 380 | 1,500 | 4,200 |
-| `-split`, a deferred start | 642 | 1,500 | 2,100 |
+| `-split`, a deferred start | 630 | 1,500 | 2,100 |
 
 The second row is for a tune with a pitch source, because the advance
 fills a chain of handlers for a new note. The third row is for each tune
@@ -2141,26 +2141,26 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 
 | kit tune, in DTX7 | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| deferred | -defer -map -dtx7 | 3,000 | 878 | 3,660 | 680 | 2,630 | 1,053 | 2,108 |
-| mapped | -defer -map -dtx7 | 3,000 | 1,575 | 6,126 | 1,390 | 5,390 | 1,246 | 2,252 |
+| deferred | -defer -map -dtx7 | 3,000 | 878 | 3,660 | 668 | 2,618 | 1,053 | 2,108 |
+| mapped | -defer -map -dtx7 | 3,000 | 1,575 | 6,126 | 1,378 | 5,378 | 1,246 | 2,252 |
 | cut | -map -dtx7 | 3,000 | 1,641 | 2,362 | 383 | 546 | 2,027 | 2,744 |
-| cuts | -defer -map -dtx7 | 3,000 | 2,935 | 5,090 | 2,800 | 4,156 | 1,095 | 2,060 |
+| cuts | -defer -map -dtx7 | 3,000 | 2,935 | 5,090 | 2,788 | 4,144 | 1,095 | 2,060 |
 | copy-from-frame | -map -dtx7 | 3,000 | 3,298 | 5,604 | 674 | 1,400 | 3,698 | 6,314 |
-| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,095 | 5,354 | 2,493 | 3,446 |
-| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,581 | 7,144 | 2,596 | 3,664 |
+| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,083 | 5,342 | 2,493 | 3,446 |
+| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,569 | 7,132 | 2,596 | 3,664 |
 
 **Play and advance for the seven conformance tunes in DTX3 at unit 2
 (cycles)**
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,180 | 4,004 | 680 | 2,630 | 1,356 | 2,868 |
-| mapped | -defer -map | 3,000 | 2,170 | 6,390 | 1,390 | 5,390 | 1,841 | 2,782 |
+| deferred | -defer -map | 3,000 | 1,180 | 4,004 | 668 | 2,618 | 1,356 | 2,868 |
+| mapped | -defer -map | 3,000 | 2,170 | 6,390 | 1,378 | 5,378 | 1,841 | 2,782 |
 | cut | -map | 3,000 | 1,844 | 2,716 | 383 | 546 | 2,230 | 3,098 |
-| cuts | -defer -map | 3,000 | 3,237 | 5,144 | 2,800 | 4,156 | 1,397 | 2,290 |
+| cuts | -defer -map | 3,000 | 3,237 | 5,144 | 2,788 | 4,144 | 1,397 | 2,290 |
 | copy-from-frame | -map | 3,000 | 3,752 | 5,862 | 674 | 1,400 | 4,152 | 6,572 |
-| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,095 | 5,354 | 2,947 | 3,776 |
-| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,581 | 7,144 | 3,158 | 3,814 |
+| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,083 | 5,342 | 2,947 | 3,776 |
+| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,569 | 7,132 | 3,158 | 3,814 |
 
 </details>
 
