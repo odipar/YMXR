@@ -51,10 +51,7 @@ ymxr_bfr2:      lea     ($12345678).l,a1        ; the ring's first byte
                 move.l  a6,-(sp)
                 lea     BS_CODE(a1),a1          ; the row
                 move.l  a1,WS_ROWAT(a0)
-ymxr_bfrow:     bsr.w   ymxr_frow               ; or ymxr_bmerge
-                movea.l WS_ROWAT(a0),a3
-ymxr_bri4:      move.w  BS_NEXT-BS_CODE(a3),($12345678).l   ; the read index past it
-                movea.l (sp)+,a6
+ymxr_bfrow:     bra.w   ymxr_frow               ; or ymxr_bmerge
 ymxr_breturn:
                 moveq   #0,d0
                 rts
