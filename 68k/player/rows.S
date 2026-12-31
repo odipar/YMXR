@@ -117,14 +117,13 @@ ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 move.l  a6,-(sp)
                 movea.l a0,a6
                 movea.l WS_STATE+IM_POINTER(a6),a1  ; the row
-                move.l  a3,-(sp)
                 lea     BS_CODE(a3),a2
 ymxr_bgather:   bra.w   ymxr_bgathers           ; the live columns
 ymxr_bgathers:
                 .rept   ROW_MAX
                 move.b  $7FFF(a1),(a2)+
                 .endr
-ymxr_bgathered: movea.l (sp)+,a2                ; the slot
+ymxr_bgathered: movea.l a3,a2                   ; the slot
                 lea     BS_CODE(a2),a1
 ymxr_events:
                 PIECE   defer0_9
