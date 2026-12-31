@@ -115,8 +115,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 move.w  d4,SR_BITS(a3)
                 bra.w   ymxr_frow
                 dc.w    \{p}adv-\regs,\{p}again-\regs   ; for init
-\regs:          movea.l WS_ROWAT(a0),a3
-                lea     SR_BASE(a3),a3
+\regs:          lea     SR_BASE(a1),a3
                 lea     SR_SROW(a3),a4
                 move.w  SR_BITS(a3),d4
                 .endm
@@ -433,8 +432,7 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 STONE   1,2,$0200,$0300,2,3,0
                 STONE   2,4,$0400,$0500,4,5,0
                 .if     YMXR_ROWS
-                movea.l WS_ROWAT(a0),a1         ; R6 to R13, in the block
-                move.w  SR_BASE+SR_SKIP(a1),d1
+ymxr_sblock:    move.w  SR_BASE+SR_SKIP(a1),d1  ; R6 to R13, in the block
                 lea     BS_COUNT-BS_CODE(a1),a1
                 move.w  (a1)+,d0
                 adda.w  d1,a1
