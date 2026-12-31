@@ -135,7 +135,6 @@ ymxr_events:
                 EVENT   3,_27,_28
                 ENDPIECE defer3_9
                 bsr.w   ymxr_bsteps             ; the register block
-ymxr_bkeep:     bsr.w   ymxr_bkept              ; or a branch to the next one
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
 ymxr_rcount:    subq.l  #1,WS_READS(a6)
                 beq.s   ymxr_rend               ; last row of a tune played once
@@ -416,8 +415,8 @@ BKIND           equ     14
 ymxr_bkind:     dc.b    6,$70,6,$70,6,$70,0,0,0,0,0,6,5,$60
 
 ; The advance of a tune that syncs a voice or copies from frame: copies the
-; register block of the slot at a2, for ymxr_bmerge. Init writes the call only
-; for such a tune. If it syncs a voice, init also writes a branch over the rts,
+; register block of the slot at a2 for ymxr_bmerge. Init sets ymxr_bkeep to
+; branch here. If the tune syncs a voice, init also writes a branch over the rts,
 ; to the voices of the row (sync.S, SVOICES). a1 is the row, and a3 is past the
 ; last word of the block. d0 to d5 and a3 to a5 are clobbered.
 ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
@@ -554,7 +553,7 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 move.w  d0,(a4)+
 .value:         dbra    d4,.constant
                 lea     ymxr_bkeep(pc),a3
-                move.l  #$60000002,(a3)         ; bra.w to the next one
+                move.w  #$4E75,(a3)             ; rts
                 lea     ymxr_frow(pc),a4
                 lea     ymxr_bmost+2(pc),a3
                 move.w  #14,(a3)
@@ -565,7 +564,7 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 tst.b   TF_SYNC(a1)             ; a sync
                 bpl.s   .aim
 .merged:        lea     ymxr_bkeep(pc),a3
-                move.l  #$61000000+((ymxr_bkept-ymxr_bkeep-2)&$FFFF),(a3)
+                move.w  #$6000,(a3)             ; bra.w ymxr_bkept
                 lea     ymxr_bmerge(pc),a4
 .aim:           lea     ymxr_bfrow+2(pc),a3
                 move.l  a4,d0

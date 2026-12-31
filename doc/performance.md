@@ -2104,8 +2104,8 @@ the timers.
 |---|---|---|
 | Eleven dumps | 180 to 474 | 158 to 1,176 |
 | Eleven dumps in DTX7 | 180 to 473 | 174 to 1,510 |
-| Kit | -2,934 to 400 | -5,218 to 710 |
-| Kit in DTX7 | -2,934 to 400 | -5,316 to 710 |
+| Kit | -2,958 to 400 | -5,242 to 710 |
+| Kit in DTX7 | -2,958 to 400 | -5,340 to 710 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -2120,7 +2120,7 @@ cheaper, and the overhead is the same.
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
 | `-split`, a pitch source | 380 | 1,500 | 4,200 |
-| `-split`, a deferred start | 606 | 1,500 | 2,100 |
+| `-split`, a deferred start | 596 | 1,500 | 2,100 |
 
 The second row is for a tune with a pitch source, because the advance
 fills a chain of handlers for a new note. The third row is for each tune
@@ -2141,26 +2141,26 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 
 | kit tune, in DTX7 | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| deferred | -defer -map -dtx7 | 3,000 | 878 | 3,660 | 668 | 2,618 | 1,029 | 2,084 |
-| mapped | -defer -map -dtx7 | 3,000 | 1,575 | 6,126 | 1,378 | 5,378 | 1,222 | 2,228 |
+| deferred | -defer -map -dtx7 | 3,000 | 878 | 3,660 | 668 | 2,618 | 1,019 | 2,074 |
+| mapped | -defer -map -dtx7 | 3,000 | 1,575 | 6,126 | 1,378 | 5,378 | 1,212 | 2,218 |
 | cut | -map -dtx7 | 3,000 | 1,641 | 2,362 | 383 | 546 | 2,027 | 2,744 |
-| cuts | -defer -map -dtx7 | 3,000 | 2,935 | 5,090 | 2,788 | 4,144 | 1,071 | 2,036 |
+| cuts | -defer -map -dtx7 | 3,000 | 2,935 | 5,090 | 2,788 | 4,144 | 1,061 | 2,026 |
 | copy-from-frame | -map -dtx7 | 3,000 | 3,298 | 5,604 | 674 | 1,400 | 3,698 | 6,314 |
-| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,083 | 5,342 | 2,469 | 3,422 |
-| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,569 | 7,132 | 2,572 | 3,640 |
+| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,083 | 5,342 | 2,445 | 3,398 |
+| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,569 | 7,132 | 2,548 | 3,616 |
 
 **Play and advance for the seven conformance tunes in DTX3 at unit 2
 (cycles)**
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,180 | 4,004 | 668 | 2,618 | 1,332 | 2,844 |
-| mapped | -defer -map | 3,000 | 2,170 | 6,390 | 1,378 | 5,378 | 1,817 | 2,758 |
+| deferred | -defer -map | 3,000 | 1,180 | 4,004 | 668 | 2,618 | 1,322 | 2,834 |
+| mapped | -defer -map | 3,000 | 2,170 | 6,390 | 1,378 | 5,378 | 1,807 | 2,748 |
 | cut | -map | 3,000 | 1,844 | 2,716 | 383 | 546 | 2,230 | 3,098 |
-| cuts | -defer -map | 3,000 | 3,237 | 5,144 | 2,788 | 4,144 | 1,373 | 2,266 |
+| cuts | -defer -map | 3,000 | 3,237 | 5,144 | 2,788 | 4,144 | 1,363 | 2,256 |
 | copy-from-frame | -map | 3,000 | 3,752 | 5,862 | 674 | 1,400 | 4,152 | 6,572 |
-| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,083 | 5,342 | 2,923 | 3,752 |
-| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,569 | 7,132 | 3,134 | 3,790 |
+| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,083 | 5,342 | 2,899 | 3,728 |
+| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,569 | 7,132 | 3,110 | 3,766 |
 
 </details>
 
