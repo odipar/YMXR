@@ -16890,9 +16890,9 @@ class Advances:
         for at in (t["vector"] for t in TIMER):
             m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, vector, begin=at, end=at + 3)
         def gathered(mu, address, size, data):
-            # In rows.S a3 is the slot and a2 is past the row.
-            slot = mu.reg_read(UC_M68K_REG_A3)
-            self.largest = max(self.largest, mu.reg_read(UC_M68K_REG_A2) - slot)
+            # In rows.S a2 is the slot and a3 is past the row.
+            slot = mu.reg_read(UC_M68K_REG_A2)
+            self.largest = max(self.largest, mu.reg_read(UC_M68K_REG_A3) - slot)
         if has_rows(symbols):
             past, filled = CODE + symbols["ymxr_bgathered"], gathered
         else:

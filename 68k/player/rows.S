@@ -72,7 +72,7 @@ ymxr_bsy3:      sf      ($12345678).l
 ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
                 bne.s   ymxr_bfull
                 st      WS_BUF+BF_ENDED(a0)
-                clr.l   BS_BLOCK(a3)
+                clr.l   BS_BLOCK(a2)
 ymxr_bwi3:      move.w  d0,($12345678).l
 ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
@@ -105,22 +105,21 @@ e\{cs}          equ     *
 YMXR_advance:
 ymxr_bsy1:      st      ($12345678).l           ; busy
 ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
-ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
-                adda.w  d0,a3                   ; the slot
-                move.w  BS_NEXT(a3),d0          ; the ring is full where the
+ymxr_bfr1:      lea     ($12345678).l,a2        ; the ring's first byte
+                adda.w  d0,a2                   ; the slot
+                move.w  BS_NEXT(a2),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 beq.s   ymxr_bfull              ; slot play reads next
 ymxr_rpush:     move.l  a6,-(sp)                ; bra.s ymxr_bend after the last row
                 movea.l a0,a6
                 movea.l WS_STATE+IM_POINTER(a6),a1  ; the row
-                lea     BS_CODE(a3),a2
+                lea     BS_CODE(a2),a3
 ymxr_bgather:   bra.w   ymxr_bgathers           ; the live columns
 ymxr_bgathers:
                 .rept   ROW_MAX
-                move.b  $7FFF(a1),(a2)+
+                move.b  $7FFF(a1),(a3)+
                 .endr
-ymxr_bgathered: movea.l a3,a2                   ; the slot
-                lea     BS_CODE(a2),a1
+ymxr_bgathered: lea     BS_CODE(a2),a1
 ymxr_events:
                 PIECE   defer0_9
                 EVENT   0,_15,_16
@@ -542,12 +541,12 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 sub.w   d2,d4                   ; the constant ones
                 moveq   #0,d0
                 bra.s   .read
-.each:          move.w  #$14E9,(a4)+            ; move.b d16(a1),(a2)+
+.each:          move.w  #$16E9,(a4)+            ; move.b d16(a1),(a3)+
                 move.w  d0,(a4)+
                 add.w   d3,d0
 .read:          dbra    d2,.each
                 bra.s   .value
-.constant:      move.w  #$14FC,(a4)+            ; move.b #value,(a2)+
+.constant:      move.w  #$16FC,(a4)+            ; move.b #value,(a3)+
                 moveq   #0,d0
                 move.b  (a1)+,d0
                 move.w  d0,(a4)+
