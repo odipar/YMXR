@@ -593,7 +593,7 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .endif
                 .if     YMXR_ROWS
                 lea     ymxr_regs(pc),a5
-                move.l  #$22680000|WS_ROWAT,(a5) ; movea.l WS_ROWAT(a0),a1
+                move.l  #$43E90000|((BS_COUNT-BS_CODE)&$FFFF),(a5)
                 lea     ymxr_bvoices+2(pc),a5
                 move.w  #ymxr_bwi2-ymxr_bvoices-2,(a5)
                 lea     ymxr_bagain(pc),a5

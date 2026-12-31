@@ -400,7 +400,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 .endif
                 .if     YMXR_ROWS
                 lea     ymxr_regs(pc),a1
-                move.l  #$22680000|WS_ROWAT,(a1) ; movea.l WS_ROWAT(a0),a1
+                move.l  #$43E90000|((BS_COUNT-BS_CODE)&$FFFF),(a1)
                 .endif
                 lea     ymxr_fv(pc),a3
                 lea     ymxr_fv0(pc),a4
