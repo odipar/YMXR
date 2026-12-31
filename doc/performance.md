@@ -1624,9 +1624,9 @@ have the entries of an SNDH file, and their sizes are in
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
 | Plain | 16,978 | 16,676 |
-| Deferred | 22,356 | 22,234 |
+| Deferred | 22,354 | 22,232 |
 | Lookup | 41,654 | 41,678 |
-| Lookup and deferred | 56,298 | 58,102 |
+| Lookup and deferred | 56,292 | 58,096 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1750,12 +1750,12 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 19,688 | 20,390 |
+| PC-relative growth | 19,688 | 20,384 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,872 | 2,968 |
 | Sync and handlers | 5,700 | 5,926 |
 | Claim list | 1,464 | 1,552 |
-| Pitch sources | 4,894 | 6,242 |
+| Pitch sources | 4,894 | 6,238 |
 
 | Cut code | Routines | Frame code per effect |
 |---|---|---|
@@ -2298,16 +2298,16 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 150,710 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 143,778 |
-| DTX7 at unit 2, without a front | 1 | 27,064 | 109,126 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 150,702 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 143,774 |
+| DTX7 at unit 2, without a front | 1 | 27,064 | 109,746 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
-6,932 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
+6,928 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 112,134 bytes in DTX3 with a front, and 109,126
+tunes at unit 2 is then 112,754 bytes in DTX3 with a front, and 109,746
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

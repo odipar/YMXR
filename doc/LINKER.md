@@ -831,9 +831,9 @@ tune without effects needs only the common code.
 | Core | Complete bytes |
 |---|---:|
 | plain | 20,152 |
-| the deferred start | 23,238 |
+| the deferred start | 23,236 |
 | the lookup | 44,814 |
-| the lookup and the deferred start | 57,198 |
+| the lookup and the deferred start | 57,192 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
@@ -845,22 +845,22 @@ tune without effects needs only the common code.
 | `circus.ymxr` | plain | none | 1,570 |
 | `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy, buzzer, buzzer0, buzzercopy | 11,906 |
 | `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,244 |
-| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, general2, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,410 |
-| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, general1, general2, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,220 |
+| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, general2, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,408 |
+| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, general1, general2, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,218 |
 | `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,704 |
 | `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,244 |
-| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, general0, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,372 |
+| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, general0, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,370 |
 | `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, rate0, ratesync0, sync | 10,582 |
-| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, general2, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,168 |
+| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, general2, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,166 |
 | `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 7,074 |
 | `cut.ymxr` | the lookup | counted, counted0, general0, effect0, effects, map0, cut, cut0 | 8,174 |
-| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, general0, general2, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,674 |
-| `deferred.ymxr` | the deferred start | general0, general3, effect0, effect3, effects, defer0, defer3 | 5,624 |
+| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, general0, general2, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,672 |
+| `deferred.ymxr` | the deferred start | general0, general3, effect0, effect3, effects, defer0, defer3 | 5,622 |
 | `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,852 |
 | `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,836 |
 | `fine-zero.ymxr` | plain | none | 1,570 |
 | `four-timers.ymxr` | plain | square, square0, one, one2, general0, general1, general3, effect0, effect1, effect2, effect3, effects, buzzer, buzzer2 | 6,714 |
-| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, general0, general2, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,302 |
+| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, general0, general2, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,300 |
 | `plays-once.ymxr` | plain | none | 1,570 |
 | `preempt.ymxr` | plain | square, square0, general1, effect0, effect1, effects | 4,098 |
 | `retune.ymxr` | plain | one, one0, effect0, effects, rate0, ratesync0, buzzer, buzzer0 | 4,296 |
@@ -872,7 +872,7 @@ tune without effects needs only the common code.
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,790 |
 | `pitch-cut.ymxr` | the lookup | general3, effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,220 |
 | `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 8,802 |
-| `pitch-deferred.ymxr` | the lookup and the deferred start | general3, effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 22,600 |
+| `pitch-deferred.ymxr` | the lookup and the deferred start | general3, effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 22,588 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several

@@ -17,12 +17,11 @@ ymxr_take:      COPYARM a3
 ; dropped, and the word is written back here.
 ;
 ; d4 is the effect. Returns Z if no start is pending after it, and a3 is
-; the record. a5 is clobbered. ymxr_pend0 is the same with 0 in d5.
-; ymxr_pendr and ymxr_pendr0 have the record in a3 already, and do not read
-; d4. ymxr_pendm is ymxr_pendr0, but first masks the timer (effect.S, MASK).
+; the record. a5 is clobbered.
+; ymxr_pendr and ymxr_pendr0 use the record in a3. ymxr_pendr0 clears d5.
+; ymxr_pendm is ymxr_pendr0, but first masks the timer (effect.S, MASK).
 ; It gets the mask register and the bit in d3 as ymxr_widestart does
 ; (start.S), and returns the bit to set again.
-ymxr_pend0:     moveq   #0,d5
 ymxr_pend:      move.w  d4,-(sp)
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3

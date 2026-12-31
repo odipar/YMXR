@@ -55,8 +55,8 @@
 \{at}_wv:       tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a0)
                 beq.s   \{at}_wt
                 movem.l d4-d5/a3,-(sp)
-                moveq   #\i,d4
-                bsr.w   ymxr_pend0
+                lea     \i*FX_SIZE+WS_FX(a0),a3
+                bsr.w   ymxr_pendr0
                 movem.l (sp)+,d4-d5/a3
 \{at}_wt:       cmp.b   #SHAPE_PITCH,\i*FX_SIZE+WS_FX+FX_SHAPE(a0)
                 bra.w   \{at}_voice+6
@@ -276,11 +276,7 @@ ymxr_wturned:   rts
 ; The running one then keeps its note, its detune and its cut.
 ymxr_wmove:     tst.b   FX_PENDING(a3)
                 beq     ymxr_qmove
-                move.l  a3,d4
-                sub.l   a0,d4
-                sub.w   #WS_FX,d4
-                divu    #FX_SIZE,d4             ; the effect
-                bsr     ymxr_pend0
+                bsr     ymxr_pendr0             ; a3 already points to the record
                 beq     ymxr_qmove
                 rts
 
@@ -304,7 +300,7 @@ ymxr_wshape:    movea.l (a6),a5
 ymxr_wrecut:    tst.b   FX_PENDING(a3)
                 beq.s   .test
                 movem.l d5/a5,-(sp)
-                bsr     ymxr_pend0
+                bsr     ymxr_pendr0
                 movem.l (sp)+,d5/a5
 .test:          cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bra     ymxr_pcother
