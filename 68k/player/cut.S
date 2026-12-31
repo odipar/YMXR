@@ -692,7 +692,7 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
 ; to the write of the vector, except in .fone, which is short and runs
 ; at level 7.
 ;
-; If a start is still pending after ymxr_pend has settled the record,
+; If a start is still pending after ymxr_pendr has settled the record,
 ; the timer is masked from then on, even if the recut has to fill a
 ; page. The switch is then either before the recut or after it. The hook
 ; (ymxr_rehook) and the armed place (ymxr_xplace) follow the new cut.
@@ -994,7 +994,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  a4,XR_VECTOR(a6)
                 .if     YMXR_DEFER
 ; With a start pending, the tick of the switch comes before the test of
-; the hook in ymxr_pend, or after the recut. The record may only now have
+; the hook in ymxr_pendr, or after the recut. The record may only now have
 ; its running cut, so the test for cut 0 to cut 0 is here again.
                 tst.b   FX_PENDING(a3)
                 beq.s   .settled

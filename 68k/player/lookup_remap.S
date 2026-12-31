@@ -90,8 +90,7 @@ ymxr_rmove      equ     *
                 movem.w ymxr_emasks-ymxr_timers(a6),d7/a2
                 MASK    d7,(a2),d5
                 move.w  d7,-(sp)                ; the bit to set again
-                moveq   #0,d5                   ; left pending
-                bsr.w   ymxr_pend
+                bsr.w   ymxr_pendr0             ; leave the start pending
                 bne.s   .on
                 UNMASK  d7,(a2)                 ; the tick has performed it
                 clr.w   (sp)

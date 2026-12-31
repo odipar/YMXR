@@ -16,24 +16,18 @@ ymxr_take:      COPYARM a3
 ; becomes that of the armed start. If not, and d5 is 1, the start is
 ; dropped, and the word is written back here.
 ;
-; d4 is the effect. Returns Z if no start is pending after it, and a3 is
-; the record. a5 is clobbered.
-; ymxr_pendr and ymxr_pendr0 use the record in a3. ymxr_pendr0 clears d5.
+; a3 points to the record. Returns Z if the start has completed or was
+; dropped. a5 is clobbered. ymxr_pendr0 clears d5.
 ; ymxr_pendm is ymxr_pendr0, but first masks the timer (effect.S, MASK).
 ; It gets the mask register and the bit in d3 as ymxr_widestart does
 ; (start.S), and returns the bit to set again.
-ymxr_pend:      move.w  d4,-(sp)
-                mulu    #FX_SIZE,d4
-                lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; its record
-                bra.s   ymxr_pendrec
 ymxr_pendm:     swap    d3
                 movea.w d3,a5
                 swap    d3
                 MASK    d3,(a5),d5
 ymxr_pendr0:    moveq   #0,d5
 ymxr_pendr:     move.w  d4,-(sp)
-ymxr_pendrec:   move.w  sr,-(sp)
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 movea.l FX_HOOK(a3),a5
                 move.w  FX_HOOKW(a3),d4
@@ -135,7 +129,7 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
                 movea.l FX_HOOK(a3),a5          ; a start pending: replaced,
                 move.w  FX_HOOKW(a3),d5         ; unless the tick performed it
                 cmp.w   (a5),d5                 ; since the frame read it
-                bne.s   .live                   ; (ymxr_pend)
+                bne.s   .live                   ; (ymxr_pendr)
                 bsr.w   ymxr_take
                 swap    d7
                 UNMASK  d7,(a2)

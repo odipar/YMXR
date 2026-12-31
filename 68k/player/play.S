@@ -538,7 +538,7 @@ ymxr_cbit:      sub.l   a6,d5
 ; handler. If a column is a frame value, it sets the bit of that register. If a
 ; tick has already performed a deferred start, the values are in the mirror of
 ; the record (4.8), and the word at the hook selects the one to use
-; (deferred.S, ymxr_pend).
+; (deferred.S, ymxr_pendr).
 ;
 ; Then the registers are written. For each register that the row sets, the
 ; byte is masked to the width of the register and stored as the frame value.
