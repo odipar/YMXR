@@ -477,7 +477,7 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,086 | - |
+| `YMXR_sndh-defer.bin` | 12 | 3,084 | - |
 | `YMXR_sndh-map.bin` | 20 | 24,662 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
