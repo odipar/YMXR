@@ -162,7 +162,7 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
                 move.l  #$22680000|(WS_STATE+IM_POINTER),d0
                 .else
                 .if     YMXR_ROWS
-                lea     ymxr_frow+4(pc),a1
+                lea     ymxr_frow(pc),a1
                 .else
                 lea     ymxr_row+4(pc),a1
                 .endif

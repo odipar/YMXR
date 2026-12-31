@@ -86,8 +86,7 @@ ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
 ; The frame of the player with a ring of rows (rows.S). The reader's advance
 ; is in the advance of that player, and the jumps to it at ymxr_call and
 ; ymxr_next go to an rts.
-ymxr_frow:      movea.l WS_ROWAT(a0),a1
-                lea     YM_SELECT.w,a2
+ymxr_frow:      lea     YM_SELECT.w,a2          ; a1 is the row
                 .endif
                 .endif
 
