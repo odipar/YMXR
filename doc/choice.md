@@ -50,12 +50,12 @@ kit](conformance/README.md), each in one SNDH file.
 
 | Features of the tune | Bytes more |
 |---|---:|
-| no effects | 1,156 |
-| effects without these | 3,768 to 7,572 |
-| deferred starts | 2,752 |
-| mappings, cuts or copies from frame | 8,364 to 9,164 |
-| both | 2,772 to 3,192 |
-| pitch sources | 7,248 to 10,680 |
+| no effects | 1,216 |
+| effects without these | 3,828 to 7,632 |
+| deferred starts | 2,812 |
+| mappings, cuts or copies from frame | 8,424 to 9,224 |
+| both | 2,832 to 3,252 |
+| pitch sources | 7,308 to 10,740 |
 
 ## Tunes with the same samples
 
