@@ -333,14 +333,23 @@ ymxr_sbank      equ     *
                 movea.l a2,a6
                 bra.w   ymxr_arm_run
 ; The source again, in d3, out of the event. a1 is the row.
-.source:        move.l  a3,d0
-                sub.l   a0,d0
+.source:        move.w  a3,d0
+                sub.w   a0,d0
                 sub.w   #WS_FX,d0
-                divu    #FX_SIZE,d0
-                mulu    #EV_SIZE,d0
+                lsr.w   #6,d0
+                move.b  .events(pc,d0.w),d0
                 moveq   #0,d3
                 move.b  ROW_MAX+EV_SOURCE(a1,d0.w),d3
                 rts
+; Offsets of the four events, indexed by the record offset divided by 64.
+                .if     FX_SIZE=100
+.events:        dc.b    0,EV_SIZE,0,2*EV_SIZE,3*EV_SIZE,0
+                .else
+                .if     FX_SIZE<>64
+                .error  "Check the index of the deferred events"
+                .endif
+.events:        dc.b    0,EV_SIZE,2*EV_SIZE,3*EV_SIZE
+                .endif
 ; Without bit 5 it starts at the row after the last one of the running source,
 ; modulo R.
 .place:
