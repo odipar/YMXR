@@ -57,5 +57,5 @@ ymxr_shape:     tst.b   d2
 ymxr_stepped    equ     *
                 .if     YMXR_ROWS
                 move.w  d3,BS_COUNT(a2)
-ymxr_bkeep:     bra.w   ymxr_bkept              ; or ymxr_bwi2
+ymxr_bkeep:     bra.s   ymxr_bkept              ; nop for a block without a copy
                 .endif
