@@ -2104,8 +2104,8 @@ the timers.
 |---|---|---|
 | Eleven dumps | 180 to 474 | 158 to 1,176 |
 | Eleven dumps in DTX7 | 180 to 473 | 174 to 1,510 |
-| Kit | -3,194 to 400 | -5,488 to 710 |
-| Kit in DTX7 | -3,194 to 400 | -5,510 to 710 |
+| Kit | -3,226 to 400 | -5,520 to 710 |
+| Kit in DTX7 | -3,226 to 400 | -5,542 to 710 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -2146,8 +2146,8 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | cut | -map -dtx7 | 3,000 | 1,641 | 2,362 | 383 | 546 | 2,027 | 2,744 |
 | cuts | -defer -map -dtx7 | 3,000 | 2,935 | 5,090 | 2,726 | 4,082 | 1,023 | 1,988 |
 | copy-from-frame | -map -dtx7 | 3,000 | 3,298 | 5,604 | 674 | 1,400 | 3,698 | 6,314 |
-| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,031 | 5,290 | 2,210 | 3,172 |
-| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,517 | 7,080 | 2,312 | 3,446 |
+| sync | -defer -map -dtx7 | 3,000 | 3,585 | 6,414 | 3,031 | 5,290 | 2,178 | 3,140 |
+| sync-copies | -defer -map -dtx7 | 3,000 | 5,506 | 8,956 | 4,517 | 7,080 | 2,280 | 3,414 |
 
 **Play and advance for the seven conformance tunes in DTX3 at unit 2
 (cycles)**
@@ -2159,8 +2159,8 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | cut | -map | 3,000 | 1,844 | 2,716 | 383 | 546 | 2,230 | 3,098 |
 | cuts | -defer -map | 3,000 | 3,237 | 5,144 | 2,726 | 4,082 | 1,325 | 2,218 |
 | copy-from-frame | -map | 3,000 | 3,752 | 5,862 | 674 | 1,400 | 4,152 | 6,572 |
-| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,031 | 5,290 | 2,665 | 3,502 |
-| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,517 | 7,080 | 2,874 | 3,520 |
+| sync | -defer -map | 3,000 | 4,039 | 6,744 | 3,031 | 5,290 | 2,633 | 3,470 |
+| sync-copies | -defer -map | 3,000 | 6,068 | 9,008 | 4,517 | 7,080 | 2,842 | 3,488 |
 
 </details>
 
