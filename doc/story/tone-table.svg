@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="404" viewBox="0 0 900 404">
+  <title>Plain and modulated squares on the first note</title>
+  <desc>The plain square flips every 64 tone steps. The tone table changes the period to 64, 32, 32, 64, 64, 128, 128 and 64. Both squares start low. The dashed trace is inset so that both traces remain visible at the same time.</desc>
+  <rect width="900" height="404" fill="#fafaf6"/>
+  <g font-family="Helvetica,Arial,sans-serif" fill="#202c39" font-size="20">
+    <text x="24" y="39" font-size="23" font-weight="bold">Tone table</text>
+    <path d="M296 32h52" stroke="#755497" stroke-width="4" stroke-dasharray="9 6"/>
+    <text x="360" y="39">Plain square</text>
+    <path d="M574 32h52" stroke="#086771" stroke-width="5"/>
+    <text x="638" y="39">Modulated square</text>
+    <path d="M230 64H414V320H230Z" fill="#def0ed"/>
+    <path d="M598 64H782V320H598Z" fill="#f3e7d8"/>
+    <path d="M138 64V320M230 64V320M322 64V320M414 64V320M506 64V320M598 64V320M690 64V320M782 64V320M874 64V320"
+          stroke="#acb9be" stroke-dasharray="4 4"/>
+    <path d="M138 132H874M138 220H874M138 304H874" stroke="#b3c1c3"/>
+    <text x="24" y="92" font-weight="bold">Level</text>
+    <text x="24" y="139">Pitch</text>
+    <text x="24" y="192">Period</text>
+    <g font-family="Menlo,Consolas,monospace" text-anchor="middle">
+      <text y="92" x="184 276 368 460 552 644 736 828">12211001</text>
+      <g transform="translate(0 192)">
+        <text x="184">64</text><text x="276">32</text><text x="368">32</text><text x="460">64</text>
+        <text x="552">64</text><text x="644">128</text><text x="736">128</text><text x="828">64</text>
+      </g>
+    </g>
+    <path d="M138 132H230V110H414V132H598V154H782V132H874" stroke="#384e66" stroke-width="4" fill="none"/>
+    <g text-anchor="end" font-size="18">
+      <text x="124" y="226">High</text>
+      <text x="124" y="310">Low</text>
+    </g>
+    <g fill="none">
+      <path id="modulated" stroke="#086771" stroke-width="5"
+            d="M138 304H184V220H230V304H253V220H276V304H299V220H322V304H345V220H368V304H391V220H414V304H460V220H506V304H552V220H598V304H690V220H782V304H828V220H874V304"/>
+      <path id="plain" stroke="#755497" stroke-width="4" stroke-dasharray="8 5"
+            d="M138 290H184V234H230V290H276V234H322V290H368V234H414V290H460V234H506V290H552V234H598V290H644V234H690V290H736V234H782V290H828V234H874V290"/>
+    </g>
+    <g text-anchor="middle" fill="#086771" font-weight="bold">
+      <text x="322" y="346">Double speed</text>
+      <text x="506" y="346">Normal speed</text>
+      <text x="690" y="346">Half speed</text>
+    </g>
+    <text x="506" y="388" text-anchor="middle" font-size="18">Time → 128 tone steps per column</text>
+  </g>
+</svg>
