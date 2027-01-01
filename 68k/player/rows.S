@@ -150,6 +150,26 @@ RPUSH_END       equ     $6000+((ymxr_bend-ymxr_rpush-2)&$FF)
                 .error  "ymxr_bend is past a bra.s from ymxr_rpush"
                 .endif
 
+; The advance of a tune that syncs a voice or copies from frame: copies the
+; register block of the slot at a2 for ymxr_bmerge. Init sets ymxr_bkeep to
+; branch here. For a sync, ymxr_bvoices branches to the voices of the
+; row (sync.S, SVOICES). a1 is the row and a3 is past the
+; last word of the block. d0 to d5 and a3 to a5 are clobbered.
+ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
+                move.w  a3,d0
+                lea     BS_COUNT(a2),a3
+                move.w  (a3)+,(a4)+
+                sub.w   a3,d0                   ; the bytes of the words
+                neg.w   d0
+                and.w   #$FFFC,d0               ; four bytes per comparison
+                move.w  d0,(a4)+
+                asr.w   #1,d0                   ; two bytes per move
+                jmp     ymxr_bvoices(pc,d0.w)
+                .rept   7
+                move.l  (a3)+,(a4)+
+                .endr
+ymxr_bvoices:   bra.w   ymxr_bwi2               ; or the voices of the row
+
 ; One event, at a4. d1 is the source, d2 the control byte, d4 twice the effect
 ; and a5 its entry in ymxr_timers. A source of several columns, or one with a
 ; count, has the event of ymxr_arm, and the other fields are not written.
@@ -411,26 +431,6 @@ BKIND           equ     14
 ; (SPEC.md 1.1.2), and otherwise the mask of the marks in the column.
 ymxr_bkind:     dc.b    6,$70,6,$70,6,$70,0,0,0,0,0,6,5,$60
 
-; The advance of a tune that syncs a voice or copies from frame: copies the
-; register block of the slot at a2 for ymxr_bmerge. Init sets ymxr_bkeep to
-; branch here. For a sync, ymxr_bvoices branches to the voices of the
-; row (sync.S, SVOICES). a1 is the row and a3 is past the
-; last word of the block. d0 to d5 and a3 to a5 are clobbered.
-ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
-                move.w  a3,d0
-                lea     BS_COUNT(a2),a3
-                move.w  (a3)+,(a4)+
-                sub.w   a3,d0                   ; the bytes of the words
-                neg.w   d0
-                and.w   #$FFFC,d0               ; four bytes per comparison
-                move.w  d0,(a4)+
-                asr.w   #1,d0                   ; two bytes per move
-                jmp     ymxr_bvoices(pc,d0.w)
-                .rept   7
-                move.l  (a3)+,(a4)+
-                .endr
-ymxr_bvoices:   bra.w   ymxr_bwi2               ; or the voices of the row
-
 ; The frame of a tune that syncs a voice or copies from frame. The register
 ; steps of such a tune read the row and the voices of the slot (SVOICES). If a
 ; host has changed the register block, its words first go back into the row,
@@ -549,8 +549,8 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 move.b  (a1)+,d0
                 move.w  d0,(a4)+
 .value:         dbra    d4,.constant
-                lea     ymxr_bkeep+2(pc),a3
-                move.w  #ymxr_bwi2-ymxr_bkeep-2,(a3)
+                lea     ymxr_bkeep(pc),a3
+                move.w  #$4E71,(a3)             ; nop
                 lea     ymxr_frow(pc),a4
                 lea     ymxr_bmost+2(pc),a3
                 move.w  #14,(a3)
@@ -560,8 +560,8 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 movea.l WS_TUNE(a6),a1
                 tst.b   TF_SYNC(a1)             ; a sync
                 bpl.s   .aim
-.merged:        lea     ymxr_bkeep+2(pc),a3
-                move.w  #ymxr_bkept-ymxr_bkeep-2,(a3)
+.merged:        lea     ymxr_bkeep(pc),a3
+                move.w  #$6000+ymxr_bkept-ymxr_bkeep-2,(a3)
                 lea     ymxr_bmerge(pc),a4
 .aim:           lea     ymxr_bfrow+2(pc),a3
                 move.l  a4,d0
