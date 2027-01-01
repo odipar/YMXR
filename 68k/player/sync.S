@@ -373,36 +373,35 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; sites continue here on an advance. Play reads the slot independently.
 ymxr_sfinish:
                 lea     BS_CODE+SR_BASE(a2),a5
-                movem.l (a3),d0-d3/d5
-                movem.l d0-d3/d5,(a5)
-                move.w  d4,SR_BITS(a5)
+                .rept   SR_BITS/4
+                move.l  (a3)+,(a5)+
+                .endr
+                move.w  d4,(a5)+
                 move.w  a2,d0                   ; SR_SKIP is the low word of
                 addq.w  #BS_WORDS,d0            ; the address after R0 to R5
-                sub.w   d0,SR_SKIP(a5)
-; The displacements into the pads of the current sync length and
-; of that of the row, for each voice. a4 is ymxr_srow and a5 the data of the
-; slot. d0, d1 and a3 are clobbered.
+                sub.w   d0,(a5)+
+; For each voice, write the old and new pad displacements at SR_DISP.
 ymxr_sdisps:    lea     ymxr_spads(pc),a3
                 moveq   #0,d0
-                move.b  10+0(a4),d0
+                move.b  10(a4),d0
                 add.b   d0,d0
-                move.w  (a3,d0.w),SR_DISP+(4*0)(a5)
-                move.b  6+0(a4),d0
+                move.w  (a3,d0.w),(a5)+
+                move.b  6(a4),d0
                 add.b   d0,d0
-                move.w  (a3,d0.w),SR_DISP+(4*0)+2(a5)
-                move.b  10+1(a4),d0
+                move.w  (a3,d0.w),(a5)+
+                move.b  11(a4),d0
                 add.b   d0,d0
-                move.w  (a3,d0.w),SR_DISP+(4*1)(a5)
-                move.b  6+1(a4),d0
+                move.w  (a3,d0.w),(a5)+
+                move.b  7(a4),d0
                 add.b   d0,d0
-                move.w  (a3,d0.w),SR_DISP+(4*1)+2(a5)
-                move.b  10+2(a4),d0
+                move.w  (a3,d0.w),(a5)+
+                move.b  12(a4),d0
                 add.b   d0,d0
-                move.w  (a3,d0.w),SR_DISP+(4*2)(a5)
-                move.b  6+2(a4),d0
+                move.w  (a3,d0.w),(a5)+
+                move.b  8(a4),d0
                 add.b   d0,d0
-                move.w  (a3,d0.w),SR_DISP+(4*2)+2(a5)
-                SLEN
+                move.w  (a3,d0.w),(a5)+
+                move.l  6(a4),10(a4)            ; three lengths and the pad byte
                 bra.w   ymxr_bwi2
 ; The displacements of ymxr_sdisp, near this code.
 ymxr_spads:     dc.w    TWS_D1,TWS_D1-(1*TPAD),TWS_D1-(2*TPAD),TWS_D1-(3*TPAD)
