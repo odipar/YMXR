@@ -44,9 +44,9 @@
  ; Writes a register: the word in d0 or d1 has its number in the high byte and
  ; the value in the low byte. One movep writes both to the chip at a2. The
  ; buffered player adds the word to the register block at a3 instead, and
---- a/68k/player/play.S
-+++ b/68k/player/play.S
-@@ -143,28 +143,14 @@
+--- a/68k/player/registers.S
++++ b/68k/player/registers.S
+@@ -15,28 +15,14 @@
  ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
  ; the register steps of the sync continue here (sync.S).
  ;
@@ -81,7 +81,7 @@
  ; Step 4: the volumes.
  ymxr_volumes:   WRITE   _8,$0800
                  WRITE   _9,$0900
-@@ -175,19 +161,29 @@
+@@ -47,15 +33,26 @@
  ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                  or.b    d1,d0
                  YMB     d0
@@ -95,12 +95,7 @@
                  move.b  d2,d1
                  YMB     d1
 +                bra.s   ymxr_played
- ymxr_stepped    equ     *
--                .if     YMXR_ROWS
--                move.w  d3,BS_COUNT(a2)
--ymxr_bkeep:     bra.w   ymxr_bkept              ; or ymxr_bwi2
--                .endif
- 
++
 +; Steps 3 to 5 again, for a row in which step 3 found a shape column of 0.
 +; Step 6 does not write a register for such a row, so this copy ends without
 +; its test.
@@ -114,10 +109,14 @@
 +                move.w  #$0700|YM_PORTS,d0
 +                or.b    d1,d0
 +                YMW     d0
- ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
- ; 4.2), and then the next row is read. The next row is read after all writes
- ; of this call, so that its time does not delay a write to the chip.
-@@ -982,6 +978,9 @@
+ ymxr_stepped    equ     *
+-                .if     YMXR_ROWS
+-                move.w  d3,BS_COUNT(a2)
+-ymxr_bkeep:     bra.w   ymxr_bkept              ; or ymxr_bwi2
+-                .endif
+--- a/68k/player/play.S
++++ b/68k/player/play.S
+@@ -931,6 +931,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29
