@@ -592,6 +592,8 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .if     YMXR_ROWS
                 lea     ymxr_regs(pc),a5
                 move.l  #$43E90000|((BS_COUNT-BS_CODE)&$FFFF),(a5)
+                lea     ymxr_bskip(pc),a5
+                move.l  #$4E714E71,(a5)         ; nop, nop
                 lea     ymxr_bvoices+2(pc),a5
                 move.w  #ymxr_bwi2-ymxr_bvoices-2,(a5)
                 lea     ymxr_bagain(pc),a5
@@ -672,6 +674,8 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 sub.l   a1,d0
                 move.w  d0,(a1)
                 .if     YMXR_ROWS
+                lea     ymxr_bskip(pc),a1
+                move.l  #$354B0000|(BS_CODE+SR_BASE+SR_SKIP),(a1)
                 lea     ymxr_bvoices+2(pc),a1   ; the voices of the row
                 move.w  -4(a3),d0
                 bsr.s   .voices

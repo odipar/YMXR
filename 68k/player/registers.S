@@ -10,7 +10,8 @@
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
                 .if     YMXR_ROWS
-                move.w  a3,BS_CODE+SR_BASE+SR_SKIP(a2)  ; for SVOICES
+ymxr_bskip:     nop                             ; sync init writes the offset
+                nop
                 .endif
 ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
 ; the register steps of the sync continue here (sync.S).
