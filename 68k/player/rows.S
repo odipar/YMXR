@@ -10,7 +10,7 @@
 ;
 ; A slot has the header of a slot with code (buffer.S), and the row at
 ; BS_CODE. The advance also makes the words of the register block, with the
-; steps at ymxr_regs (play.S), and a host can change them before the call of
+; steps at ymxr_bsteps (registers.S), and a host can change them before the call of
 ; play. Play writes the block after the effects.
 ;
 ; A sync or copy from frame can leave a register to the ticks, which only play
@@ -130,7 +130,8 @@ ymxr_events:
                 PIECE   defer3_9
                 EVENT   3,_27,_28
                 ENDPIECE defer3_9
-                bra.w   ymxr_bsteps             ; the register block
+ymxr_bsteps:
+                .include "player/registers.S"
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
 ymxr_rcount:    subq.l  #1,WS_READS(a6)
                 beq.s   ymxr_rend               ; last row of a tune played once
