@@ -80,7 +80,8 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; sites \p. \regs is the label of the register steps of play. a0 is the
 ; workspace.
 ;
-; - \{p}voices is the read itself (SVOICE). d0 to d2 and d4 are clobbered.
+; - \{p}voices reads the voices (SVOICE) and jumps to a5.
+;   d0 to d2 and d4 are clobbered.
 ; - The advance goes to \{p}adv, with the slot at a2 and the row at a1. It keeps
 ;   the data at ymxr_sfv from row to row, and copies it into the slot. The
 ;   current sync lengths there are those of the row before.
@@ -89,30 +90,21 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; - \regs begins with the data of the slot: ymxr_sfv is at a3, ymxr_srow at a4,
 ;   and d4 has the voices.
                 .macro  SVOICES p,regs,m
-\{p}voices:     SVOICE  \p,_0,_1,_l0,0,0,\m
-                SVOICE  \p,_2,_3,_l1,1,2,\m
-                SVOICE  \p,_4,_5,_l2,2,4,\m
-                rts
 \{p}adv:        lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
                 moveq   #0,d4
-                bsr.w   \{p}voices
-                lea     BS_CODE+SR_BASE(a2),a5
-                movem.l (a3),d0-d3/d5
-                movem.l d0-d3/d5,(a5)
-                move.w  d4,SR_BITS(a5)
-                move.w  a2,d0                   ; SR_SKIP is the low word of
-                addq.w  #BS_WORDS,d0            ; the address after R0 to R5
-                sub.w   d0,SR_SKIP(a5)
-                bsr.w   ymxr_sdisps
-                SLEN
-                bra.w   ymxr_bwi2
+                lea     ymxr_sfinish(pc),a5
+\{p}voices:     SVOICE  \p,_0,_1,_l0,0,0,\m
+                SVOICE  \p,_2,_3,_l1,1,2,\m
+                SVOICE  \p,_4,_5,_l2,2,4,\m
+                jmp     (a5)
 \{p}again:      lea     SR_BASE(a1),a3
                 lea     SR_SROW(a3),a4
                 move.w  SR_BITS(a3),d4
                 clr.w   SR_SKIP(a3)             ; the block has R6 to R13
-                bsr.w   \{p}voices
-                move.w  d4,SR_BITS(a3)
+                lea     .changed\~(pc),a5
+                bra.w   \{p}voices
+.changed\~:     move.w  d4,SR_BITS(a3)
                 bra.w   ymxr_frow
                 dc.w    \{p}adv-\regs,\{p}again-\regs   ; for init
 \regs:          lea     SR_BASE(a1),a3
@@ -377,7 +369,17 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; appended to the code. The voices without a sync go to the register block at
 ; a3, with its count in d3, as in the normal register steps.
                 .if     YMXR_ROWS
-; ymxr_sdisps: the displacements into the pads of the current sync length and
+; Copy the frame values and sync lengths into the slot. Both sets of read
+; sites continue here on an advance. Play reads the slot independently.
+ymxr_sfinish:
+                lea     BS_CODE+SR_BASE(a2),a5
+                movem.l (a3),d0-d3/d5
+                movem.l d0-d3/d5,(a5)
+                move.w  d4,SR_BITS(a5)
+                move.w  a2,d0                   ; SR_SKIP is the low word of
+                addq.w  #BS_WORDS,d0            ; the address after R0 to R5
+                sub.w   d0,SR_SKIP(a5)
+; The displacements into the pads of the current sync length and
 ; of that of the row, for each voice. a4 is ymxr_srow and a5 the data of the
 ; slot. d0, d1 and a3 are clobbered.
 ymxr_sdisps:    lea     ymxr_spads(pc),a3
@@ -400,7 +402,8 @@ ymxr_sdisps:    lea     ymxr_spads(pc),a3
                 move.b  6+2(a4),d0
                 add.b   d0,d0
                 move.w  (a3,d0.w),SR_DISP+(4*2)+2(a5)
-                rts
+                SLEN
+                bra.w   ymxr_bwi2
 ; The displacements of ymxr_sdisp, near this code.
 ymxr_spads:     dc.w    TWS_D1,TWS_D1-(1*TPAD),TWS_D1-(2*TPAD),TWS_D1-(3*TPAD)
                 dc.w    TWS_D1-(4*TPAD),TWS_D1-(5*TPAD),TWS_D1-(6*TPAD),TWS_D1-(7*TPAD)
