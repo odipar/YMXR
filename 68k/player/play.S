@@ -97,12 +97,21 @@ ymxr_frow:      movea.l WS_ROWAT(a0),a1
 ; select register of the chip, and a0 the workspace.
 ymxr_frame:
 ; The effects, each with its four columns (SPEC.md 4.2 step 3).
+                .if     ^^defined YMXR_RHYME
+                RH_TIMER 0,ymxr_tick0,a
+                .endif
                 PIECE   effect0_1
                 EFFECT  WS_FX,_14,_15,_16,_17,_30,$FFFFFA19,$FFFFFA1F,$FFFFFA07,5,$F0,0,0,ymxr_tick0,ymxr_sq0,ymxr_one0,effect0,$134,ymxr_lk0,_34
                 ENDPIECE effect0_31
+                .if     ^^defined YMXR_RHYME
+                RH_TIMER 1,ymxr_tick1,b
+                .endif
                 PIECE   effect1_1
                 EFFECT  WS_FX+FX_SIZE,_18,_19,_20,_21,_31,$FFFFFA1D,$FFFFFA25,$FFFFFA09,4,$F0,0,1,ymxr_tick1,ymxr_sq1,ymxr_one1,effect1,$110,ymxr_lk1,_35
                 ENDPIECE effect1_31
+                .if     ^^defined YMXR_RHYME
+                RH_TIMER 2,ymxr_tick2,c
+                .endif
                 PIECE   effect2_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE,_22,_23,_24,_25,_32,$FFFFFA1B,$FFFFFA21,$FFFFFA07,0,$F0,0,0,ymxr_tick2,ymxr_sq2,ymxr_one2,effect2,$120,ymxr_lk2,_36
                 ENDPIECE effect2_31
@@ -492,6 +501,8 @@ ymxr_clmasks:   st      WS_CDIRTY(a0)
                 SELMASK 3,$70,24
                 ENDPIECE claims_5
                 PIECE   claimsync_1
+                .if     ^^defined YMXR_RHYME
+                .else
                 SELBUSY 0,$07,ymxr_sbusy_0
                 SELBUSY 1,$07,ymxr_sbusy_1
                 SELBUSY 2,$07,ymxr_sbusy_2
@@ -500,9 +511,12 @@ ymxr_clmasks:   st      WS_CDIRTY(a0)
                 .else
                 SELBUSY 3,$70,ymxr_sbusy_3
                 .endif
+                .endif
                 ENDPIECE claimsync_1
                 .if     YMXR_MAP
                 PIECE   claimcopysync_1
+                .if     ^^defined YMXR_RHYME
+                .else
                 SELBUSY 0,$07,ymxr_tbusy_0
                 SELBUSY 1,$07,ymxr_tbusy_1
                 SELBUSY 2,$07,ymxr_tbusy_2
@@ -510,6 +524,7 @@ ymxr_clmasks:   st      WS_CDIRTY(a0)
                 SELBUSY 3,$07,ymxr_tbusy_3
                 .else
                 SELBUSY 3,$70,ymxr_tbusy_3
+                .endif
                 .endif
                 ENDPIECE claimcopysync_1
                 .endif
@@ -555,7 +570,11 @@ ymxr_cbit:      sub.l   a6,d5
 ;   register block.
 ; - The frame values are in ymxr_afv, at a4, and each one is also appended to
 ;   the code of the frame (columns.S, KFV).
-ymxr_cregs:     move.l  a6,-(sp)
+ymxr_cregs:
+                .if     ^^defined YMXR_RHYME
+                RH_COPY
+                .endif
+                move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
 ; These registers only change when a row sets a column of an effect, which
 ; marks the frame (copy.S, ymxr_csome), when the claim list has an entry for
@@ -721,6 +740,9 @@ ymxr_kvolumes:  KWRITE  _8,$0800,8,$1F
 .ch13:          move.w  #$0D00,d1
                 move.b  d2,d1
                 YMW     d1
+                .if     ^^defined YMXR_RHYME
+                RH_FINISH
+                .else
                 .if     YMXR_CODED
 .played:
                 bsr.w   ymxr_bcxon              ; the handlers of copy from
@@ -728,6 +750,7 @@ ymxr_kvolumes:  KWRITE  _8,$0800,8,$1F
 .played:        bsr.w   ymxr_cxon
                 .endif
                 bra.w   ymxr_played
+                .endif
 
 ; ymxr_copysites: patches the reads for copy from frame. Init calls it for
 ; every subtune, so that each finds the same code, even after another one. a0

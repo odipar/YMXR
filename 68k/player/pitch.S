@@ -222,7 +222,10 @@
 \{at}_voice: cmp.b #SHAPE_PITCH,\i*FX_SIZE+WS_FX+FX_SHAPE(a0)
                 bne.s   \{at}_vo
                 move.b  \i*FX_SIZE+WS_FX+FX_PITCHSEL(a0),d0
+                .if     ^^defined YMXR_RHYME
+                .else
                 addi.l  #ymxr_sbusyv_0-ymxr_sbusy_0-12,(sp)
+                .endif
                 rts
 \{at}_vo:   movea.l \vector.w,a5
                 rts
