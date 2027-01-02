@@ -62,15 +62,30 @@ the others in memory. Bias the base address so that the first such
 record has offset 128. The sign bit of the index then replaces the
 source bit. The records remain adjacent.
 
-These steps apply to the plain player and the ring of rows. In the row
-trial, advance prepares the voice values in the slot before play starts
-a sync. Play checks the running handler and writes the chip.
+## Buffered playback
 
-The ring of code uses the original columns. Advance emits the sync slots
-for the possible voices. Play runs at most two groups of protected writes
-on Airwolf and one on each other tune. Airwolf can use a shorter copy
-check. On Nightrider the full scan resolves recuts in the timer model.
-Skipping it changed the effect records, so the trial retains it.
+**Which work moves to advance?** Both trials use the same stream as
+the plain trial. In the ring of rows, advance prepares the voice values
+in the slot before play starts a sync. Play checks the running handler
+and writes the chip.
+
+In the ring of code, advance reads the timer records, prepares the
+voices and builds the register block. It tests the timer model before
+emitting a sync slot. A single possible sync has a fixed slot length.
+Play runs at most two groups of protected writes on Airwolf and one
+on each other tune.
+
+**Which copy checks remain?** Airwolf and Hard to Recognize need only
+the checks for their sync timers. On Nightrider the full scan resolves
+recuts in the timer model. Skipping it changed the effect records. Each
+timer command therefore marks the frame for the original scan.
+
+**What limits advance on Hard to Recognize?** Timer changes cost the
+most. Advance models the timers and emits instructions for play. A
+pitch change can also require a new chain of instructions. The index
+removes the tests of individual columns. It leaves the live timer
+state and the choice of chain to advance. See the [costs by
+step](#appendix---measurements).
 
 ## Why does sync-copies cost more?
 
@@ -179,15 +194,15 @@ The peaks of the two calls can occur on different frames.
 | Tune | Rings | Slot | Build | Play mean | Play peak | Advance mean | Advance peak | Total |
 |---|---|---|---|---:|---:|---:|---:|---:|
 | airwolf | single | code | main | 688.6 | 3106 | 4455.0 | 9892 | 5143.6 |
-| airwolf | single | code | trial | 654.8 | 3064 | 3575.6 | 8258 | 4230.5 |
+| airwolf | single | code | trial | 654.8 | 3064 | 3040.3 | 7698 | 3695.2 |
 | airwolf | single | rows | main | 3357.0 | 9254 | 2928.9 | 4590 | 6285.9 |
 | airwolf | single | rows | trial | 2199.5 | 7270 | 1885.8 | 3620 | 4085.3 |
 | nightrider | single | code | main | 549.2 | 3852 | 3816.3 | 10604 | 4365.5 |
-| nightrider | single | code | trial | 534.5 | 3798 | 3512.3 | 10164 | 4046.8 |
+| nightrider | single | code | trial | 534.5 | 3798 | 2708.2 | 9390 | 3242.7 |
 | nightrider | single | rows | main | 2948.1 | 10908 | 2840.0 | 4656 | 5788.1 |
 | nightrider | single | rows | trial | 1577.1 | 9104 | 1748.1 | 3604 | 3325.2 |
 | hard | single | code | main | 1062.2 | 3318 | 5348.9 | 12456 | 6411.1 |
-| hard | single | code | trial | 1027.2 | 3264 | 4975.6 | 12016 | 6002.9 |
+| hard | single | code | trial | 1027.2 | 3264 | 3837.4 | 10500 | 4864.6 |
 | hard | single | rows | main | 4216.4 | 11298 | 3134.9 | 5658 | 7351.4 |
 | hard | single | rows | trial | 3088.2 | 9514 | 2029.9 | 3612 | 5118.1 |
 
@@ -198,17 +213,45 @@ to include those parts of the player.
 | Tune | Buffer | Build | Core (bytes) | Fixed (bytes) | Slot (bytes) | RAM (bytes) |
 |---|---|---|---:|---:|---:|---:|
 | airwolf | code | main | 52496 | 4892 | 686 | 14162 |
-| airwolf | code | trial | 52496 | 4892 | 686 | 14162 |
+| airwolf | code | trial | 52496 | 4892 | 686 | 13328 |
 | airwolf | rows | main | 58894 | 3120 | 272 | 14162 |
 | airwolf | rows | trial | 58894 | 3120 | 272 | 13328 |
 | nightrider | code | main | 52476 | 5036 | 704 | 21580 |
-| nightrider | code | trial | 52476 | 5036 | 704 | 21580 |
+| nightrider | code | trial | 52476 | 5036 | 704 | 20555 |
 | nightrider | rows | main | 60686 | 3120 | 272 | 21580 |
 | nightrider | rows | trial | 60686 | 3120 | 272 | 20555 |
 | hard | code | main | 52496 | 4892 | 686 | 49988 |
-| hard | code | trial | 52496 | 4892 | 686 | 49988 |
+| hard | code | trial | 52496 | 4892 | 686 | 48943 |
 | hard | rows | main | 58894 | 3120 | 272 | 49988 |
 | hard | rows | trial | 58894 | 3120 | 272 | 48943 |
+
+</details>
+
+<details open>
+<summary>Advance on Hard to Recognize with code slots</summary>
+
+The benchmark counts from entry to a step up to the next step. A
+subroutine counts with the step that calls it. DTX counts separately.
+The timer steps include the code emitted for the three timers. Ring
+and calls includes entry, the check for a free slot, the write index
+and return. Each row is a mean over all frames.
+
+| Step | Build | Mean (cycles) |
+|---|---|---:|
+| Copy checks | main | 613.6 |
+| Copy checks | trial | 122.1 |
+| DTX | main | 473.9 |
+| DTX | trial | 444.4 |
+| Pitch changes | main | 503.7 |
+| Pitch changes | trial | 503.7 |
+| Register block | main | 617.2 |
+| Register block | trial | 497.0 |
+| Ring and calls | main | 488.0 |
+| Ring and calls | trial | 488.0 |
+| Timer steps | main | 1375.8 |
+| Timer steps | trial | 1268.7 |
+| Voice preparation | main | 1276.7 |
+| Voice preparation | trial | 513.5 |
 
 </details>
 

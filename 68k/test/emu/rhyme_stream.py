@@ -252,12 +252,15 @@ def timers(m, tab, tables, fix):
 
         # Keep the existing count path at its original address.
         entry = moveq(0, 0) + tab.read(14 + 4 * i)
-        code_at = loc("some") - 2
+        recuts = args.buffer == "code" and args.tune == "nightrider"
+        code_at = loc("some") - (6 if recuts else 2)
         entry += branch(start + len(entry), code_at, 0x6600)
         entry += branch(start + len(entry), loc("count"))
         assert start + len(entry) <= loc("count")
         fix[start] = entry
         code = w(0xD040) if len(d) >= 64 else b""
+        if recuts:
+            code = w(0x50E8) + w(s["WS_CDIRTY"]) + code
         bias = 4
         if a.pitches:
             bias = 128 - 4 * sum(not event[2] for event in d)
@@ -266,18 +269,16 @@ def timers(m, tab, tables, fix):
             assert len(read) in (2, 4) and m.word(at + 4) >> 8 == 0x6B
             fix[at] = read + (w(0x4E71) if len(read) == 2 else b"")
         code += w(0x287C) + longword(BASE + len(data) - bias) + w(0xD8C0)
-        code += w(0x141C) + w(0x0802) + w(6) + w(0x670C) + mem("rstop", 12)
-        code += (
-            w(0x121C)
-            + w(0x6A0E)
-            + w(0xC27C)
-            + w(127)
-            + w(0x1141)
-            + w(s["WS_FX"] + i * s["FX_SIZE"])
-            + w(0x08A8)
-            + w(6)
-            + w(s["WS_FX"] + i * s["FX_SIZE"] + s["FX_SHAPE"])
-        )
+        # Code slots emit three longwords for a stop. The plain and
+        # row players write the MFP directly.
+        coded_slot = args.buffer == "code"
+        stop = mem("rstop", 18 if coded_slot else 12)
+        code += w(0x141C) + w(0x0802) + w(6) + w(0x6700 + len(stop)) + stop
+        fx = s["WS_FX"] + i * s["FX_SIZE"]
+        target = w(0xC27C) + w(127) + w(0x1141) + w(fx)
+        if not coded_slot:
+            target += w(0x08A8) + w(6) + w(fx + s["FX_SHAPE"])
+        code += w(0x121C) + w(0x6A00 + len(target)) + target
         code += w(0x1214)
         code += branch(code_at + len(code), loc("sget"), 0x6B00)
         code += branch(code_at + len(code), destination(m, loc("unset")))
@@ -310,6 +311,45 @@ def copy_mask(m, targets, fix):
     at = k + bytes(m.mu.mem_read(k, 250)).index(bytes.fromhex("6100"))
     assert destination(m, at) == absaddr("ymxr_cxon")
     fix[at] = branch(at, absaddr("ymxr_played"))
+
+
+def prepare_voice(a, tab, mem):
+    # Prepare the frame values. Nightrider encodes a fine write by a
+    # nonzero coarse byte and a coarse write by the sign bit.
+
+    if args.tune == "nightrider":
+        data = moveq(4, 0) + tab.read(32, 1) + w(0x1941) + w(8)
+        for i in (0, 2, 4):
+            data += tab.read(i + 1) + w(0x1940) + w(i + 1)
+            part = tab.read(i, 1) + w(0x1741) + w(i) + w(0x887C) + w(256 << (i // 2))
+            part += w(0x4A00) + w(0x6A08) + w(0x0200) + w(15) + w(0x1740) + w(i + 1)
+            data += w(0x6700 + len(part)) + part
+        if args.buffer == "code":
+            return data
+        addr = absaddr("ymxr_at_synced")
+        data += (
+            w(0x2A78)
+            + w(t.TIMER[0]["vector"])
+            + w(0xBBFC)
+            + longword(addr + int.from_bytes(mem(addr, 2), "big", signed=True))
+            + w(0x6604)
+        )
+    else:
+        data = (
+            moveq(4, 0)
+            + tab.read(15, 5)
+            + tab.read(len(a.rows[0]) - 3 + a.voice, 1)
+            + w(0x1941)
+            + w(6 + a.voice)
+        )
+        for i in range(6):
+            part = tab.read(i)
+            if i & 1:
+                part += w(0x0200) + w(15)
+            part += w(0x1740) + w(i)
+            part += w(0x887C) + w(256 << (i // 2))
+            data += w(0x0805) + w(i) + w(0x6700 + len(part)) + part
+    return data
 
 
 def install_sync(a, m, tab, targets):
@@ -418,39 +458,8 @@ def install_sync(a, m, tab, targets):
             + part
         )
     go(end)
-    # Prepare the frame values. Nightrider encodes a fine write by a
-    # nonzero coarse byte and a coarse write by the sign bit.
     b = begin + 8
-    if args.tune == "nightrider":
-        data = moveq(4, 0) + tab.read(32, 1) + w(0x1941) + w(8)
-        for i in (0, 2, 4):
-            data += tab.read(i + 1) + w(0x1940) + w(i + 1)
-            part = tab.read(i, 1) + w(0x1741) + w(i) + w(0x887C) + w(256 << (i // 2))
-            part += w(0x4A00) + w(0x6A08) + w(0x0200) + w(15) + w(0x1740) + w(i + 1)
-            data += w(0x6700 + len(part)) + part
-        addr = absaddr("ymxr_at_synced")
-        data += (
-            w(0x2A78)
-            + w(t.TIMER[0]["vector"])
-            + w(0xBBFC)
-            + longword(addr + int.from_bytes(mem(addr, 2), "big", signed=True))
-            + w(0x6604)
-        )
-    else:
-        data = (
-            moveq(4, 0)
-            + tab.read(15, 5)
-            + tab.read(len(a.rows[0]) - 3 + a.voice, 1)
-            + w(0x1941)
-            + w(6 + a.voice)
-        )
-        for i in range(6):
-            part = tab.read(i)
-            if i & 1:
-                part += w(0x0200) + w(15)
-            part += w(0x1740) + w(i)
-            part += w(0x887C) + w(256 << (i // 2))
-            data += w(0x0805) + w(i) + w(0x6700 + len(part)) + part
+    data = prepare_voice(a, tab, mem)
     if args.buffer:
         # Advance prepares the slot before play can start a sync.
         # Only play can test the running vector.
@@ -495,16 +504,21 @@ def install_sync(a, m, tab, targets):
     return patches
 
 
-def coded(m, targets):
+def coded(m, targets, tab):
     """Use only the sync targets of the tune when building code slots."""
 
     def mem(at, n):
         return bytes(m.mu.mem_read(at, n))
 
-    # Nightrider needs the original scan to resolve recuts in the
-    # timer model. Airwolf has only the sync copies to check.
+    # Nightrider resolves recuts in the original copy checks.
     patches = {}
-    if a.voice == 1:
+    k = absaddr("ymxr_kvolumes")
+    finish = next(
+        p
+        for p in range(k, k + 300, 2)
+        if m.word(p) == 0x6100 and destination(m, p) == absaddr("ymxr_bcxon")
+    )
+    if args.tune != "nightrider":
         start = absaddr("ymxr_cregs")
         out = w(0x2F0E) + moveq(3, 0)
         # Advance models the timer. Read its select from the effect.
@@ -524,14 +538,8 @@ def coded(m, targets):
         out += branch(start + len(out), absaddr("ymxr_csteps"))
         assert start + len(out) < absaddr("ymxr_csteps")
         patches = {start: out}
-        k = absaddr("ymxr_kvolumes")
-        at = next(
-            p
-            for p in range(k, k + 300, 2)
-            if m.word(p) == 0x6100 and destination(m, p) == absaddr("ymxr_bcxon")
-        )
-        patches[at] = branch(at, absaddr("ymxr_played"))
-
+        patches[finish] = branch(finish, absaddr("ymxr_played"))
+        finish = absaddr("ymxr_played")
     # Emit the existing slot layout directly for each active sync.
     sf = absaddr("ymxr_sfirst")
     begin = sf + mem(sf, 60).index(bytes.fromhex("2c0e47e8")) + 2
@@ -577,7 +585,21 @@ def coded(m, targets):
         )
     code += branch(begin + len(code), end)
     assert begin + len(code) <= end
-    patches[begin] = code
+    if a.voice == 1:
+        patches[begin] = code
+    else:
+        # A single possible sync needs a fixed slot length. Skip the
+        # whole call when the model has a different shape.
+        (sync_timer,) = [j for j, vs in enumerate(targets) if vs]
+        call = mem(sf + 8, 6)
+        assert call[:4] == bytes.fromhex("2cfc4eac")
+        body = call + w(0x3CFC) + w(s["SLOT"])
+        body += branch(sf + len(body), absaddr("ymxr_sdisp"), 0x4BFA)
+        body += branch(sf + len(body), absaddr("ymxr_afv"), 0x47FA)
+        body += part + w(0x429E)
+        body += branch(sf + len(body), absaddr("ymxr_sfv"), 0x47FA) + w(0x4E75)
+        assert sf + len(body) < end
+        patches[sf] = body
 
     # Play runs one or two groups of protected writes. Preserve the
     # writes at level 7. Only Airwolf can have a second group.
@@ -595,6 +617,55 @@ def coded(m, targets):
         op += old[64 : old.index(w(0xB5CE), 90)] + w(0x46C6) + ret
     assert len(op) <= old.index(w(0x4ED2)) + 2
     patches[p] = op
+    # Compute the selected period and length once. The existing
+    # code still emits the updates for unlocked frame values.
+    sk = absaddr("ymxr_skregs")
+    at = sk + 8
+    block = mem(sk, 1600)
+    fv = sk + block.index(bytes.fromhex("3004c07c0700"))
+    body = prepare_voice(a, tab, mem)
+    if a.voice == 2:
+        body += (
+            w(0x0C28)
+            + w(s["SHAPE_SYNCED"])
+            + w(s["WS_FX"] + sync_timer * s["FX_SIZE"] + s["FX_SHAPE"])
+            + w(0x6604)
+        )
+    body += branch(at + len(body), sf, 0x6100)
+    body += w(0x196C) + w(6 + a.voice) + w(10 + a.voice)
+    body += branch(at + len(body), fv)
+    assert at + len(body) <= fv
+    patches[at] = body
+
+    # Store register words in the slot. The high word of d3 is the
+    # copy mask and the low word counts the bytes of the write steps.
+    at = sk + block.index(bytes.fromhex("47ea0008"))
+    body = mem(at, 4)
+    output = w(0x36C0) + w(0x5D43)
+    if args.tune == "nightrider":
+        for i in (0, 2, 4):
+            fine = w(0x303C) + w(i << 8) + tab.read(i) + output
+            coarse = w(0x303C) + w((i + 1) << 8) + w(0x1001) + output
+            part = fine + w(0x4A01) + w(0x6A00 + len(coarse)) + coarse
+            if i == 4:
+                part = w(0x0803) + w(i + 16) + w(0x6600 + len(part)) + part
+            body += w(0x122C) + w(i + 1) + w(0x6700 + len(part)) + part
+        body += tab.read(7)
+        condition = 0x6700
+    else:
+        body += tab.read(15, 5)
+        for i in range(6):
+            part = w(0x303C) + w(i << 8) + tab.read(i) + output
+            if any(i // 2 in vs for vs in targets):
+                part = w(0x0803) + w(i + 16) + w(0x6600 + len(part)) + part
+            body += w(0x0805) + w(i) + w(0x6700 + len(part)) + part
+        body += w(0x4A05)
+        condition = 0x6A00
+    body += branch(at + len(body), finish, condition)
+    body += branch(at + len(body), absaddr("ymxr_afv"), 0x49FA)
+    body += branch(at + len(body), absaddr("ymxr_cnoise"))
+    assert at + len(body) < absaddr("ymxr_treads")
+    patches[at] = body
     return patches
 
 
@@ -611,28 +682,50 @@ def install(m, memory, patches):
         m.mu.mem_protect(BASE, (len(memory) + 4095) & ~4095, 5)
 
 
-def profile_fixture(m, counter):
-    """Count play cycles between entries to the copy and sync steps."""
+def profile_steps(m, counter):
+    """Count cycles between step entries during play or advance."""
     from collections import Counter
 
-    labels = (
-        "frame",
-        "regs",
-        "cregs",
-        "skregs",
-        "sfirst",
-        "cstone0",
-        "cnoise",
-        "cxon",
-        "played",
-    )
+    if args.buffer == "code":
+        labels = (
+            "bhead",
+            "bmodel",
+            "bmodeled",
+            "pitches",
+            "frame",
+            "tick1_over",
+            "tick2_over",
+            "regs",
+            "cregs",
+            "skregs",
+            "sfirst",
+            "cnoise",
+            "kvolumes",
+            "bcxon",
+            "played",
+        )
+    else:
+        labels = (
+            "frame",
+            "regs",
+            "cregs",
+            "skregs",
+            "sfirst",
+            "cstone0",
+            "cnoise",
+            "cxon",
+            "played",
+        )
     steps = {absaddr("ymxr_" + key): key for key in labels}
-    start = s["ymxr_skregs"]
-    for pattern, key in (
-        ("396c0006000a196c0008000c", "lengths"),
-        ("3004c07c0700", "sfv"),
-    ):
-        steps[t.CODE + code.index(bytes.fromhex(pattern), start, start + 800)] = key
+    begin = absaddr("ymxr_skregs")
+    block = bytes(m.mu.mem_read(begin, 1600))
+    steps[begin + block.index(bytes.fromhex("3004c07c0700"))] = "sfv"
+    if args.buffer == "code":
+        steps[begin + block.index(bytes.fromhex("47ea0008"))] = "tones"
+    else:
+        steps[begin + block.index(bytes.fromhex("396c0006000a196c0008000c"))] = (
+            "lengths"
+        )
     m.profile = Counter()
     m.phase = None
     raw = counter.counter
@@ -681,13 +774,13 @@ def play(tune, m, n, varied=False):
     counter = t.CyclesOn(cycles)
     counter.attach(m, image=m.span)
     m.ct = counter
-    if args.tune == "sync-copies":
-        profile_fixture(m, counter)
+    if args.tune == "sync-copies" or (args.tune == "hard" and args.buffer == "code"):
+        profile_steps(m, counter)
     trace, plays = [], []
 
     def measure(call):
         counter._settle(None)
-        m.phase = "entry"
+        m.phase = "entry" if call == "advance" or args.tune == "sync-copies" else None
         before = counter.cycles
         assert m.call(call, a0=m.ws) == int(call == "advance")
         counter._settle(None)
@@ -740,6 +833,27 @@ def play(tune, m, n, varied=False):
     return trace, plays
 
 
+def advance_profile(m, label):
+    groups = {
+        "Ring and calls": ("entry", "bhead", "bmodel", "bmodeled", "regs", "played"),
+        "Pitch changes": ("pitches",),
+        "Timer steps": ("frame", "tick1_over", "tick2_over"),
+        "Copy checks": ("cregs", "bcxon"),
+        "Voice preparation": ("skregs", "sfirst", "sfv"),
+        "Register block": ("tones", "cnoise", "kvolumes"),
+        "DTX": ("reader",),
+    }
+    total = 0
+    for name, keys in groups.items():
+        value = sum(m.profile[key] for key in keys)
+        total += value
+        row = f"| {name} | {label} | {value/len(m.advances):.1f} |"
+        print(row)
+        if args.check:
+            assert row in document
+    assert total == sum(m.advances)
+
+
 def report(label, trace, cost, m, blob, image, state, records):
     ram = image + state + len(records)
     mean = statistics.mean(cost)
@@ -757,6 +871,8 @@ def report(label, trace, cost, m, blob, image, state, records):
     schedule = "varied" if args.varied else "regular"
     coverage = f"| {name} | {len(cost)} | {a.rate} | {schedule} | {ticks} |"
     print(coverage, result, size, sep="\n", flush=True)
+    if args.tune == "hard" and args.buffer == "code":
+        advance_profile(m, label)
     if args.check:
         assert result in document and size in document
         assert coverage in document
@@ -774,16 +890,13 @@ def compare():
     orig, blob, image, state, _ = pack(a, b, list(map(bytes, a.rows)))
     ref, cost = play(a, orig, a.R, args.varied)
     budget = report("main", ref, cost, orig, blob, image, state, b"")
+    rows, tables = encode(a)
+    m, blob, image, state, stride = pack(a, b, rows)
+    tab = Table(blob, 1 if args.buffer == "rows" else stride)
     if args.buffer == "code":
-        m, blob, image, state, _ = pack(a, b, list(map(bytes, a.rows)))
-        data = b""
-        fix = coded(m, targets)
+        fix = coded(m, targets, tab)
     else:
-        rows, tables = encode(a)
-        m, blob, image, state, stride = pack(a, b, rows)
-        tab = Table(blob, 1 if args.buffer else stride)
         fix = install_sync(a, m, tab, targets)
-        data = timers(m, tab, tables, fix)
         copy_mask(m, targets, fix)
         if args.buffer:
             # The host leaves the register block unchanged in this trial.
@@ -794,6 +907,7 @@ def compare():
             )
             merge = absaddr("ymxr_bfrow")
             fix[merge] = branch(merge, absaddr("ymxr_frow"), 0x6100)
+    data = timers(m, tab, tables, fix)
     install(m, data, fix)
     trace, cost = play(a, m, a.R, args.varied)
     assert len(trace) == len(ref)
