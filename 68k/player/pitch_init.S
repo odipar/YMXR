@@ -31,7 +31,11 @@
                 dc.w    \{at}_nh-ymxr_frame+2,PITCH_COLUMN+4+\i
                 dc.w    \{at}_nl-ymxr_frame+2,PITCH_COLUMN+8+\i
                 dc.w    \{at}_ch-ymxr_frame+2,PITCH_COLUMN+4+\i
+                .if     ^^defined YMXR_RHYME
+                dc.w    \{at}_cs-ymxr_frame+2,\i*4+14
+                .else
                 dc.w    \{at}_cs-ymxr_frame+2,\i*4+15
+                .endif
                 dc.w    \{at}_cl-ymxr_frame+2,PITCH_COLUMN+8+\i
                 dc.w    \{at}_cd-ymxr_frame+2,PITCH_COLUMN+\i
                 .if     YMXR_CODED
@@ -137,6 +141,8 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
                 bsr     .branch
                 .else
 ; The test of an effect for the sync of a voice, in a tune that syncs one.
+                .if     ^^defined YMXR_RHYME
+                .else
                 tst.b   TF_SYNC(a5)
                 bpl.s   .unsynced
                 lea     ymxr_pvoices(pc),a3
@@ -154,6 +160,7 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
                 cmpa.l  a1,a3
                 bcs.s   .voice
 .unsynced:
+                .endif
                 .endif
 ; The changes of a row come first: a branch to ymxr_pitches, or the instruction
 ; that the assembler wrote.
@@ -1188,10 +1195,13 @@ ymxr_paims_end  equ     *
                 .if     YMXR_CODED=0
 ; The call of each effect for the sync of a voice (PITCHVOICES).
 ymxr_pvoices    equ     *
+                .if     ^^defined YMXR_RHYME
+                .else
                 PITCHVOICES ymxr_p0,pitch0,0,PITCH_TIMER0,_0
                 PITCHVOICES ymxr_p1,pitch1,1,PITCH_TIMER1,_1
                 PITCHVOICES ymxr_p2,pitch2,2,PITCH_TIMER2,_2
                 PITCHVOICES ymxr_p3,pitch3,3,PITCH_TIMER3,_3
+                .endif
 ymxr_pvoices_end equ    *
                 .endif
 ; The calls in pitch.S that init aims (PCUTAIMS, ymxr_qaim).

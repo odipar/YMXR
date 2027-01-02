@@ -193,6 +193,9 @@ ymxr_base:      bra.w   YMXR_init
 ; 256, counted from ymxr_ref. In the buffered core that position begins at the
 ; page read of the first handler (handlers.S, FB_AT0). The number of bytes
 ; between ymxr_ref and the handlers therefore does not change that padding.
+                .if     ^^defined YMXR_RHYME
+                RH_LAYOUT
+                .endif
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"

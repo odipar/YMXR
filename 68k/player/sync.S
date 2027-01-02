@@ -89,9 +89,13 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; - \regs begins with the data of the slot: ymxr_sfv is at a3, ymxr_srow at a4,
 ;   and d4 has the voices.
                 .macro  SVOICES p,regs,m
+                .if     ^^defined YMXR_RHYME
+\{p}voices:     RH_PREPARE
+                .else
 \{p}voices:     SVOICE  \p,_0,_1,_l0,0,0,\m
                 SVOICE  \p,_2,_3,_l1,1,2,\m
                 SVOICE  \p,_4,_5,_l2,2,4,\m
+                .endif
                 rts
 \{p}adv:        lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
@@ -407,6 +411,11 @@ ymxr_spads:     dc.w    TWS_D1,TWS_D1-(1*TPAD),TWS_D1-(2*TPAD),TWS_D1-(3*TPAD)
                 dc.w    TWS_D1-(4*TPAD),TWS_D1-(5*TPAD),TWS_D1-(6*TPAD),TWS_D1-(7*TPAD)
                 dc.w    TWS_D1-(8*TPAD),TWS_D1-(9*TPAD),TWS_D1-(10*TPAD),TWS_D1-(11*TPAD)
                 dc.w    TWS_D1-(12*TPAD),TWS_D1-(13*TPAD),TWS_D1-(14*TPAD),TWS_D1-(15*TPAD)
+                .endif
+                .if     ^^defined YMXR_RHYME
+                RH_RECORDS
+                .else
+                .if     YMXR_ROWS
                 SVOICES s,ymxr_sregs,0
                 .else
 ymxr_sregs:     lea     ymxr_sfv(pc),a3
@@ -446,6 +455,7 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 bra.w   ymxr_noise
                 .endif
 
+                .endif
 ; ymxr_ssync: the sync of one voice (1.12.3), at level 7. a2 is the select
 ; register, and d2 is clobbered. The writes are
 ;
@@ -525,6 +535,9 @@ ymxr_psync:     movea.l (sp)+,a1
 ; the count of the register block in its low word, and the frame values are in
 ; ymxr_afv (play.S, ymxr_cregs).
                 PIECE   copysync_1
+                .if     ^^defined YMXR_RHYME
+                RH_REGS
+                .else
                 .if     YMXR_ROWS
                 SVOICES t,ymxr_skregs,1
                 .else
@@ -574,6 +587,7 @@ ymxr_treads:    dc.w    t_0-ymxr_frame+2,t_1-ymxr_frame+2,t_2-ymxr_frame+2
 ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
                 dc.w    t_l0m-ymxr_frame+2,t_l1m-ymxr_frame+2,t_l2m-ymxr_frame+2
                 ENDPIECE copysync_5
+                .endif
                 PIECE   sync_4
                 .endif
 
@@ -644,6 +658,8 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 .endif
                 ENDPIECE synced_11
                 PIECE   sync_10
+                .if     ^^defined YMXR_RHYME
+                .else
                 lea     ymxr_sreads(pc),a3
                 bsr.w   .sites
                 .if     YMXR_MAP
@@ -653,6 +669,7 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 bsr.w   .sites
                 ENDPIECE copysync_3
                 PIECE   sync_6
+                .endif
                 .endif
                 movea.l WS_TUNE(a6),a1
                 tst.b   TF_SYNC(a1)
@@ -734,10 +751,13 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
 
 ; The read sites of this block: columns 0 to 5, like ymxr_reads for the frame,
 ; and then the sites of the sync lengths and their masks.
+                .if     ^^defined YMXR_RHYME
+                .else
 ymxr_sreads:    dc.w    s_0-ymxr_frame+2,s_1-ymxr_frame+2,s_2-ymxr_frame+2
                 dc.w    s_3-ymxr_frame+2,s_4-ymxr_frame+2,s_5-ymxr_frame+2
                 dc.w    s_l0-ymxr_frame+2,s_l1-ymxr_frame+2,s_l2-ymxr_frame+2
                 dc.w    s_l0m-ymxr_frame+2,s_l1m-ymxr_frame+2,s_l2m-ymxr_frame+2
+                .endif
                 .if     YMXR_MAP
                 ENDPIECE sync_7
                 .else
@@ -1833,6 +1853,10 @@ ymxr_slots:     ds.b    4*SLOT
 ; a1, a2 and a4 are kept.
 ymxr_sfirst:
                 .if     YMXR_CODED
+                .if     ^^defined YMXR_RHYME
+                RH_EMIT_SYNC
+ymxr_pfirstc:   RH_PLAY_SYNC
+                .else
                 move.l  d6,-(sp)
                 .if     YMXR_MAP
                 tst.b   WS_EFFECTS(a0)          ; copy from frame
@@ -1994,6 +2018,10 @@ ymxr_pfirstc:   movea.l (sp)+,a2
                 addq.l  #4,a2                   ; the 0 after the last
                 jmp     (a2)
                 .endif
+                .endif
+                .else
+                .if     ^^defined YMXR_RHYME
+                RH_LIVE_SYNC
                 .else
                 .if     YMXR_ROWS
 ; With the ring of rows, the displacements and the frame values come from the
@@ -2069,6 +2097,7 @@ ymxr_pfirstc:   movea.l (sp)+,a2
                 addq.w  #1,d2
                 cmp.w   #4,d2
                 bne.w   .each
+                .endif
                 .endif
 ; The writes. The level is 7 from the move that raises it to the move that
 ; restores it.

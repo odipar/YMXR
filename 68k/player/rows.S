@@ -107,9 +107,13 @@ ymxr_bgathers:
                 .endr
 ymxr_bgathered: movea.l (sp)+,a2                ; the slot
                 lea     BS_CODE(a2),a1
+                .if     ^^defined YMXR_RHYME
+                bsr.w   tadv
+                .else
                 bsr.w   ymxr_events             ; the armed events
                 bsr.w   ymxr_bsteps             ; the register block
 ymxr_bkeep:     bsr.w   ymxr_bkept              ; or a branch to the next one
+                .endif
                 movem.w (sp)+,d0-d1             ; the next slot, in d1
 ymxr_bwi2:      move.w  d1,($12345678).l
                 subq.l  #1,WS_READS(a6)
@@ -554,6 +558,8 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 move.b  (a1)+,d0
                 move.w  d0,(a4)+
 .value:         dbra    d4,.constant
+                .if     ^^defined YMXR_RHYME
+                .else
                 lea     ymxr_bkeep(pc),a3
                 move.l  #$60000002,(a3)         ; bra.w to the next one
                 lea     ymxr_frow(pc),a4
@@ -572,6 +578,7 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 move.l  a4,d0
                 sub.l   a3,d0
                 move.w  d0,(a3)
+                .endif
                 rts
 
 ; Sets up the ring at init. a3 is the header of the host, or 0 for the ring of
