@@ -9,7 +9,7 @@ clock:
 rate:           dc.w    0
 
 ; Reads the rate of the selected subtune from its bound tune, and starts with
-; a phase of 0.
+; a phase of 0. Store phase minus the callback rate in a word.
 init:
                 movem.l d0/a0-a1,-(sp)
                 lea     core(pc),a0
@@ -22,37 +22,28 @@ init:
 .known:         lsl.w   #2,d0
                 adda.l  0(a1,d0.w),a0
                 lea     phase(pc),a1
-                clr.w   (a1)
-                move.w  6(a0),2(a1)
+                move.w  rate(pc),d0
+                move.w  d0,subtract+2-phase(a1)
+                neg.w   d0
+                move.w  d0,(a1)
+                move.w  6(a0),increment+2-phase(a1)
                 movem.l (sp)+,d0/a0-a1
                 bra.w   core
 
-; Adds the rate of the subtune to the phase in each callback. When the phase
-; reaches the rate of the callback, a row is played, and the byte at `played`
-; is set. In the other callbacks it is 0 (BINARIES.md 3.4).
-play:
-                movem.l d0-d1/a0,-(sp)
+; Carry marks a row due. Store it at played before the branch.
+play:           move.l  a0,-(sp)
                 lea     phase(pc),a0
-                clr.b   4(a0)
-                moveq   #0,d0
-                move.w  (a0),d0
-                moveq   #0,d1
-                move.w  2(a0),d1
-                add.l   d1,d0
-                move.w  rate(pc),d1
-                cmp.l   d1,d0
-                bcs.s   .wait
-                sub.l   d1,d0
-                move.w  d0,(a0)
-                st      4(a0)
-                movem.l (sp)+,d0-d1/a0
+increment:      add.w   #$1234,(a0)
+                scs     2(a0)
+                bcc.s   .wait
+subtract        equ     *
+                sub.w   #$1234,(a0)
+                movea.l (sp)+,a0
                 bra.w   core+8
-.wait:          move.w  d0,(a0)
-                movem.l (sp)+,d0-d1/a0
+.wait:          movea.l (sp)+,a0
                 rts
 
 phase:          dc.w    0
-active:         dc.w    0
 played:         dc.b    0
                 .even
 core:
