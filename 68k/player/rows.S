@@ -48,12 +48,12 @@ ymxr_bfr2:      lea     ($12345678).l,a1        ; the ring's first byte
                 adda.w  d0,a1                   ; the slot
                 tst.l   (a1)
                 beq.w   ymxr_bover
-                movem.l a0/a6,-(sp)
+                move.l  a6,-(sp)
                 lea     BS_CODE(a1),a1          ; the row
+                move.l  a1,-(sp)
                 move.l  a1,WS_ROWAT(a0)
 ymxr_bfrow:     bsr.w   ymxr_frow               ; or ymxr_bmerge
-                movea.l (sp)+,a6
-                movea.l WS_ROWAT(a6),a3
+                movea.l (sp)+,a3
 ymxr_bri4:      move.w  BS_NEXT-BS_CODE(a3),($12345678).l   ; the read index past it
                 movea.l (sp)+,a6
 ymxr_breturn:
@@ -80,58 +80,8 @@ ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
                 rts
 
-; YMXR_advance: copies the row that the reader has read into the slot at the
-; write index, and reads the next row (BINARIES.md 2.12). a0 is the workspace.
-; It returns 1 in d0.l if it wrote a frame, and 0 if the ring is full or the
-; frame for the end is already there. d0-d5 and a0-a5 are clobbered; d6, d7
-; and a6 are kept.
-YMXR_advance:
-ymxr_bsy1:      st      ($12345678).l           ; busy
-ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
-ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
-                adda.w  d0,a3                   ; the slot
-                move.w  BS_NEXT(a3),d0          ; the ring is full where the
-ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
-                beq.s   ymxr_bfull              ; slot play reads next
-                tst.l   WS_READS(a0)
-                beq.s   ymxr_bend
-                movem.l d0/a6,-(sp)
-                movea.l a0,a6
-                movea.l WS_STATE+IM_POINTER(a6),a1  ; the row
-                move.l  a3,-(sp)
-                lea     BS_CODE(a3),a2
-ymxr_bgather:   bra.w   ymxr_bgathers           ; the live columns
-ymxr_bgathers:
-                .rept   ROW_MAX
-                move.b  $7FFF(a1),(a2)+
-                .endr
-ymxr_bgathered: movea.l (sp)+,a2                ; the slot
-                lea     BS_CODE(a2),a1
-                bsr.w   ymxr_events             ; the armed events
-                bsr.w   ymxr_bsteps             ; the register block
-ymxr_bkeep:     bsr.w   ymxr_bkept              ; or a branch to the next one
-                movem.w (sp)+,d0-d1             ; the next slot, in d1
-ymxr_bwi2:      move.w  d1,($12345678).l
-                subq.l  #1,WS_READS(a6)
-                bne.s   .next
-                move.l  WS_R(a6),d0             ; the last row: the loop's
-                sub.l   WS_RR(a6),d0            ; rows, or none
-                move.l  d0,WS_READS(a6)
-                beq.s   ymxr_blast                   ; none: no row to read
-.next:          lea     WS_STATE(a6),a6
-ymxr_bcall:     jsr     ($12345678).l           ; the reader's advance
-ymxr_blast:     movea.l (sp)+,a6
-ymxr_bsy2:      sf      ($12345678).l           ; busy
-                moveq   #1,d0
-                rts
-
-; The armed events of a row (equates.S, EV_RUN). A row that defers a start has
-; everything that depends on this row alone in an event, and the advance writes
-; it. The events depend on no timer. Play tests the timer, selects the bank
-; and writes the hook.
-;
-; The advance calls ymxr_events with the row of the slot in a1 and the
-; workspace in a6. d0 to d5 and a3 to a5 are clobbered.
+; An armed event for a deferred start. a1 is the row and a6 the workspace.
+; The macro changes d0 to d5 and a3 to a5.
                 .macro  EVENT   i,cs,cc
 e\{cc}:         move.b  $7FFF(a1),d2            ; the control column
                 bpl.s   .no\~
@@ -149,6 +99,33 @@ e\{cs}          equ     *
 .no\~:
                 .endm
 
+; YMXR_advance: copies the row that the reader has read into the slot at the
+; write index, and reads the next row (BINARIES.md 2.12). a0 is the workspace.
+; It returns 1 in d0.l if it wrote a frame, and 0 if the ring is full or the
+; frame for the end is already there. d0-d5 and a0-a5 are clobbered; d6, d7
+; and a6 are kept.
+YMXR_advance:
+ymxr_bsy1:      st      ($12345678).l           ; busy
+ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
+ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
+                adda.w  d0,a3                   ; the slot
+                move.w  BS_NEXT(a3),d0          ; the ring is full where the
+ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
+                beq.s   ymxr_bfull              ; slot play reads next
+                tst.l   WS_READS(a0)
+                beq.s   ymxr_bend
+                move.l  a6,-(sp)
+                movea.l a0,a6
+                movea.l WS_STATE+IM_POINTER(a6),a1  ; the row
+                move.l  a3,-(sp)
+                lea     BS_CODE(a3),a2
+ymxr_bgather:   bra.w   ymxr_bgathers           ; the live columns
+ymxr_bgathers:
+                .rept   ROW_MAX
+                move.b  $7FFF(a1),(a2)+
+                .endr
+ymxr_bgathered: movea.l (sp)+,a2                ; the slot
+                lea     BS_CODE(a2),a1
 ymxr_events:
                 PIECE   defer0_9
                 EVENT   0,_15,_16
@@ -162,6 +139,16 @@ ymxr_events:
                 PIECE   defer3_9
                 EVENT   3,_27,_28
                 ENDPIECE defer3_9
+                bsr.w   ymxr_bsteps             ; the register block
+ymxr_bkeep:     bsr.w   ymxr_bkept              ; or a branch to the next one
+ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
+ymxr_rcount:    subq.l  #1,WS_READS(a6)
+                beq.s   ymxr_blast              ; last row of a tune played once
+ymxr_rnext:     lea     WS_STATE(a6),a6
+ymxr_bcall:     jsr     ($12345678).l           ; the reader's advance
+ymxr_blast:     movea.l (sp)+,a6
+ymxr_bsy2:      sf      ($12345678).l           ; busy
+                moveq   #1,d0
                 rts
 
 ; One event, at a4. d1 is the source, d2 the control byte, d4 twice the effect
@@ -614,6 +601,14 @@ ymxr_bring:     move.w  #SLOT_ROWS,d3
                 bne.s   .slot
                 clr.b   WS_BUF+BF_ENDED(a6)
                 move.l  WS_ROWS(a6),WS_READS(a6)
+                lea     ymxr_rcount(pc),a2
+                move.w  #$53AE,(a2)             ; subq.l #1,d16(a6)
+                move.l  WS_R(a6),d0
+                cmp.l   WS_RR(a6),d0
+                beq.s   .once
+; On repeat, skip the count. The reader advances through the loop.
+                move.w  #$6000+ymxr_rnext-ymxr_rcount-2,(a2)
+.once:
                 lea     ymxr_bsites(pc),a2
                 lea     ymxr_bodd(pc),a4
 .site:          move.w  (a2)+,d0                ; the immediate, from
@@ -642,7 +637,7 @@ ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_bodd,12
                 dc.w    ymxr_bri4+4-ymxr_bodd,8
                 dc.w    ymxr_bri5+2-ymxr_bodd,8
                 dc.w    ymxr_bwi1+2-ymxr_bodd,10
-                dc.w    ymxr_bwi2+2-ymxr_bodd,10
+                dc.w    ymxr_bwi2+4-ymxr_bodd,10
                 dc.w    ymxr_bwi3+2-ymxr_bodd,10
                 dc.w    ymxr_bwi4+2-ymxr_bodd,10
                 dc.w    ymxr_bfr1+2-ymxr_bodd,-1
