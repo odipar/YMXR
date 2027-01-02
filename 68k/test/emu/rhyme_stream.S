@@ -25,9 +25,185 @@ rh_used         equ     *-ymxr_base
                 .endif
                 .endm
 
-; d0.w indexes control, target, source and one byte of padding.
+; Code slots only. A nonzero fourth byte selects the path for this
+; timer. A start has a scaled source number. A rate change has the
+; select. The other three bytes still encode the general path.
+                .macro  RH_FAST i,tick,key
+                moveq   #0,d1
+                move.b  3(a4),d1
+                beq.w   .normal\~
+                move.b  (a4),d2
+                lea     WS_FX+(\i*FX_SIZE)(a0),a3
+                .if     RH_KIND\key<>RH_ONE
+                tst.b   FX_MARK(a3)
+                bne.w   .normal\~
+                .endif
+                .if     RH_KIND\key=RH_SQUARE
+; Both handlers already run on the same register. Leave the phase
+; to the vector. The slot has two writes of a long as in ymxr_esrows.
+                cmpi.b  #-1,FX_SHAPE(a3)
+                bne.w   .normal\~
+                cmpi.b  #RH_REG\key,FX_TARGET(a3)
+                bne.w   .normal\~
+                movea.l WS_SOURCES-8(a0,d1.w),a4
+                move.l  a4,FX_FIRST(a3)
+                move.w  #RH_REG\key,FX_BLOOK(a3)
+                .if     \i=0
+                lea     ymxr_sq0+SQ_SEL(pc),a5
+                .else
+                .if     \i=1
+                lea     ymxr_sq1+SQ_SEL(pc),a5
+                .else
+                lea     ymxr_sq2+SQ_SEL(pc),a5
+                .endif
+                .endif
+                move.l  #$23FC0000|(RH_REG\key<<8),(a6)+
+                move.b  (a4),(a6)+
+                clr.b   (a6)+
+                move.l  a5,(a6)+
+                lea     SQ_OTHER(a5),a5
+                move.l  #$23FC0000|(RH_REG\key<<8),(a6)+
+                move.b  1(a4),(a6)+
+                clr.b   (a6)+
+                move.l  a5,(a6)+
+                .endif
+                .if     RH_KIND\key=RH_LOOP
+; A loop of one column over another general handler. Keep the live
+; place. The writer reads it at play relative to the old first row.
+                tst.b   FX_SHAPE(a3)
+                bne.w   .normal\~
+                tst.b   FX_BLOOK(a3)
+                bne.w   .normal\~
+                cmpi.b  #9,FX_TARGET(a3)
+                bne.w   .normal\~
+                add.w   d1,d1
+                movea.l WS_SOURCES-8(a0,d1.w),a4
+                ECALL   \{tick}_pt
+                lea     \tick(pc),a5
+                move.l  a5,(a6)+
+                move.l  DT_ROWS-DT_PAYLOAD(a4),(a6)+
+                move.l  FX_FIRST(a3),(a6)+
+                move.w  #9,(a6)+
+                move.l  a4,(a6)+
+                move.w  #LOOPW,(a6)+
+                move.l  WS_SOURCES-4(a0,d1.w),(a6)+
+                move.l  a4,FX_FIRST(a3)
+                move.w  #9,FX_BLOOK(a3)
+                .endif
+                .if     (RH_KIND\key=RH_SQUARE)|(RH_KIND\key=RH_LOOP)
+; Each control change here writes a count without a place reset.
+                tst.b   d2
+                bpl.w   \{tick}_done
+                tst.b   FX_SELECT(a3)
+                beq.w   \{tick}_rated
+                RH_READ RH_COUNT\key,d3
+                moveq   #7,d1
+                and.b   d2,d1
+                bset    #4,FX_ROWF(a3)
+                move.b  d3,FX_COUNT(a3)
+                move.b  d1,FX_SELECT(a3)
+                .if     \i=1
+                ECALL   ymxr_prdd
+                move.b  d1,(a6)+
+                move.b  d3,(a6)+
+                .else
+                .if     \i=0
+                ERATE   d3,d1,$FFFFFA1F,$FFFFFA19
+                .else
+                ERATE   d3,d1,$FFFFFA21,$FFFFFA1B
+                .endif
+                .endif
+                bra.w   \{tick}_done
+                .endif
+                .if     RH_KIND\key=RH_ONE
+; Timer A starts a single row on R13 and resets the timer and place.
+; Keep the frame of the start. The envelope writes still use _esel.
+                cmpi.b  #13,FX_TARGET(a3)
+                bne.w   .normal\~
+                ESTOP   $F0,RH_CTRL\key,RH_DROP\key,RH_IPR\key
+                lea     ymxr_eon(pc),a5
+                bset    #0,(a5)
+                move.b  #MARK_LOOP,FX_MARK(a3)
+                moveq   #-1,d0
+                move.w  WS_LEFT+2(a0),d0
+                add.l   WS_NEXT(a0),d0
+                addq.l  #1,d0
+                move.l  d0,FX_FSTART(a3)
+                movea.l WS_SOURCES-8(a0,d1.w),a4
+                ECALL   ymxr_pone_effect0
+                move.b  #13,(a6)+
+                move.b  (a4),(a6)+
+                move.l  a4,FX_FIRST(a3)
+                move.b  #1,FX_SHAPE(a3)
+                move.w  #13,FX_BLOOK(a3)
+                bclr    #5,d2
+                RH_READ RH_COUNT\key,d1
+                EMB     d1,$FFFFFA1F
+                move.b  d1,FX_COUNT(a3)
+                bra.w   \{tick}_esel
+                .endif
+                .if     RH_KIND\key=RH_SYNC
+; A reset on Timer D starts the sync of voice C. Emit the parameters
+; for ymxr_pssc. The voice values and length come from this row.
+                cmpi.b  #SHAPE_SYNCED,FX_SHAPE(a3)
+                bne.w   .normal\~
+                lea     ymxr_fv+(4*FV_STRIDE)(pc),a5
+                cmpa.l  FX_FIRST(a3),a5
+                bne.w   .normal\~
+                ESTOP   $F0,RH_CTRL\key,RH_DROP\key,RH_IPR\key
+                move.b  d1,FX_SELECT(a3)
+                RH_READ RH_COUNT\key,d0
+                EMB     d0,$FFFFFA25
+                move.b  d0,FX_COUNT(a3)
+                move.w  d1,d5
+                lea     ymxr_sfv(pc),a3
+                lea     ymxr_srow(pc),a4
+                bsr.w   ymxr_srd2
+                ECALL   ymxr_pssc
+                move.w  4(a3),(a6)+
+                moveq   #PADS,d0
+                sub.b   8(a4),d0
+                lsl.w   #3,d0
+                move.w  d0,(a6)+
+                move.w  #$FA1D,(a6)+
+                move.b  #4,(a6)+
+                move.b  d5,(a6)+
+                move.w  #$F000,(a6)+
+                lea     ymxr_sfresh(pc),a3
+                st      1(a3)
+                bra.w   \{tick}_done
+                .endif
+                .if     RH_KIND\key=RH_RATE
+; Timer B changes the rate of a square or a pitch source. A running
+; timer needs the protected pair of writes. A reset uses the writer.
+                btst    #2,ymxr_eon(pc)
+                bne.w   .normal\~
+                cmpi.b  #SHAPE_SYNCED,FX_SHAPE(a3)
+                beq.w   .normal\~
+                RH_READ RH_COUNT\key,d3
+                btst    #6,d2
+                bne.s   .reset\~
+                tst.b   FX_SELECT(a3)
+                beq.s   .normal\~
+                bset    #4,FX_ROWF(a3)
+                move.b  d3,FX_COUNT(a3)
+                move.b  d1,FX_SELECT(a3)
+                ERATE   d3,d1,$FFFFFA21,$FFFFFA1B
+                bra.w   \{tick}_done
+.reset\~:       ESTOP   $F0,RH_CTRL\key,RH_DROP\key,RH_IPR\key
+                EMB     d3,$FFFFFA21
+                move.b  d3,FX_COUNT(a3)
+                move.b  d1,FX_SELECT(a3)
+                ECALL   ymxr_pcdb
+                move.w  d1,(a6)+
+                bra.w   \{tick}_done
+                .endif
+.normal\~:
+                .endm
+
+; d0.w indexes control, target, source and the optional tag.
 ; The sign bit of a pitch index marks a source change. Use the same
-; count, source start, stop and rate paths as the general player.
+; count, source start, stop and rate paths for untagged records.
                 .macro  RH_TIMER i,tick,key
 rh_timer\key:
                 moveq   #0,d0
@@ -41,6 +217,11 @@ rh_timer\key:
                 .endif
                 lea     rh_table\key-RH_BIAS\key(pc),a4
                 adda.w  d0,a4
+                .if     ^^defined RH_PLANS
+                .if     RH_KIND\key
+                RH_FAST \i,\tick,\key
+                .endif
+                .endif
                 move.b  (a4)+,d2
                 btst    #6,d2
                 beq.s   .target\~

@@ -14,9 +14,10 @@ is Hard to Recognize. Use an empty directory outside the repository.
     out=$(mktemp -d)
     python3 68k/test/emu/rhyme_stream.py hard --build "$out"
 
-Add `--buffer rows` or `--buffer code` for the buffered players. Use
-`--pairs` for paired rings. Keep the output directory private. The
-player includes records from the tune.
+Add `--buffer rows` or `--buffer code` for the buffered players. With
+`--buffer code`, add `--specialize` to [compile timer changes](#compile-timer-changes).
+Use `--pairs` for paired rings. Keep the output directory private.
+The player includes records from the tune.
 
 | File | Contents |
 |---|---|
@@ -57,6 +58,8 @@ and removes the temporary builds.
         python3 68k/test/emu/rhyme_stream.py "$tune" --pairs --check
         python3 68k/test/emu/rhyme_stream.py "$tune" --buffer rows --check
         python3 68k/test/emu/rhyme_stream.py "$tune" --buffer code --check
+        python3 68k/test/emu/rhyme_stream.py "$tune" --buffer code --specialize --check
+        python3 68k/test/emu/rhyme_stream.py "$tune" --buffer code --specialize --varied
     done
 
 ## Which player costs least?
@@ -102,7 +105,7 @@ the fixed sync displacement before emulation.
 ## Work before playback
 
 1. Collect each distinct combination of timer control, target and source
-   per timer. Store each with a padding byte. Stream a scaled index in
+   per timer. Reserve a fourth byte for a tag. Stream a scaled index in
    the target column. Zero selects the count path. Counts still come from
    the stream.
 2. On Airwolf and Hard to Recognize, use the spare source column for a
@@ -147,6 +150,47 @@ removes the tests of individual columns. It leaves the live timer
 state and the choice of chain to advance. See the [costs by
 step](#appendix---measurements).
 
+## Compile timer changes
+
+**Which work can move offline?** The encoder can choose the writer
+for frequent changes and calculate the source offset or timer select. The
+`compiled` build uses the fourth byte of each timer record for this.
+The `trial` build leaves that byte at zero. Both stream the same bound
+tune. The extra code fits in the padding before the handlers.
+
+| Tune | Timer | Compiled operation |
+|---|---|---|
+| Airwolf | A, D, B | Write both halves of a square and keep its phase. |
+| Nightrider | D | Change a loop of one column and keep the running place. |
+| Hard to Recognize | A | Start a source of one row on R13 after a reset. |
+| Hard to Recognize | D | Reset the timer and emit the sync of voice C. |
+| Hard to Recognize | B | Emit the count and select for a rate change. |
+
+The choice of paths is specific to these exports. For each index the
+encoder checks the source, the control bits and whether each use sets
+a count. A change of target uses the general path. A zero tag also
+selects that path. At advance, the short paths test the running state
+they require. A failed test returns to the general path before the
+first write to the slot.
+
+**How much work remains?** The timer steps cost less on all three
+tunes. Play has the same mean and peak. Peak advance rises on Airwolf
+and Nightrider. Compare the [measurements](#appendix---measurements)
+before choosing the build for a refill deadline.
+
+**Why keep the model?** The scheduled scan runs rarely on these
+exports. A change can also require the model within a timer step.
+Advance still tracks the running source, pending cut changes and
+the count. Play reads the live place of a loop. The short paths
+preserve the protected writes and the order of the envelope writes.
+
+**Why generate instructions at advance?** The set of distinct timer
+fragments alone exceeds the available padding on each tune. The
+fragments include live addresses and operands. Storing one copy of
+each would also require an index. The measurements cover the emitted
+bytes before compression. They do not bound the size of a different
+encoding.
+
 ## Why does sync-copies cost more?
 
 The fixture exercises deferred starts and concurrent syncs. Preparing
@@ -184,10 +228,12 @@ internal ring with one advance before each play.
 | hard | 3264 | 50 | varied | 174382 |
 
 The varied run repeats frame intervals of 75%, 125%, 100% and 100% of
-the regular period on the plain core with single rings. Ticks run
-between calls. The benchmark compares ordered PSG and MFP writes,
-vectors and sync gaps after each play and tick, and effect records,
-voice data and frame values after each play. The comparison uses the
+the regular period. Both the plain player and the compiled code slots
+use single rings for this check. Ticks run between calls.
+
+The benchmark compares ordered PSG and MFP writes, vectors and sync
+gaps after each play and tick. It compares effect records, voice data
+and frame values after each play. The comparison uses the
 symbols `ymxr_park` and `ymxr_nomap` for two addresses that move in
 the effect records. It preserves the pitch select in the high byte.
 The benchmark checks each packed table against its input and compares
@@ -259,14 +305,17 @@ The peaks of the two calls can occur on different frames.
 |---|---|---|---|---:|---:|---:|---:|---:|
 | airwolf | single | code | main | 688.6 | 3106 | 4455.0 | 9892 | 5143.6 |
 | airwolf | single | code | trial | 654.8 | 3064 | 2973.0 | 7658 | 3627.8 |
+| airwolf | single | code | compiled | 654.8 | 3064 | 2702.7 | 7736 | 3357.5 |
 | airwolf | single | rows | main | 3357.0 | 9254 | 2928.9 | 4590 | 6285.9 |
 | airwolf | single | rows | trial | 2112.8 | 7178 | 1876.6 | 3610 | 3989.4 |
 | nightrider | single | code | main | 549.2 | 3852 | 3816.3 | 10604 | 4365.5 |
 | nightrider | single | code | trial | 534.5 | 3798 | 2667.6 | 9374 | 3202.1 |
+| nightrider | single | code | compiled | 534.5 | 3798 | 2461.9 | 9400 | 2996.3 |
 | nightrider | single | rows | main | 2948.1 | 10908 | 2840.0 | 4656 | 5788.1 |
 | nightrider | single | rows | trial | 1514.3 | 9012 | 1738.2 | 3594 | 3252.6 |
 | hard | single | code | main | 1062.2 | 3318 | 5348.9 | 12456 | 6411.1 |
 | hard | single | code | trial | 1027.2 | 3264 | 3804.4 | 10486 | 4831.6 |
+| hard | single | code | compiled | 1027.2 | 3264 | 3583.9 | 10442 | 4611.1 |
 | hard | single | rows | main | 4216.4 | 11298 | 3134.9 | 5658 | 7351.4 |
 | hard | single | rows | trial | 3006.0 | 9460 | 2020.7 | 3602 | 5026.7 |
 
@@ -278,16 +327,63 @@ to include those parts of the player.
 |---|---|---|---:|---:|---:|---:|
 | airwolf | code | main | 52496 | 4892 | 686 | 14162 |
 | airwolf | code | trial | 52496 | 4892 | 686 | 13124 |
+| airwolf | code | compiled | 52496 | 4892 | 686 | 13124 |
 | airwolf | rows | main | 58894 | 3120 | 272 | 14162 |
 | airwolf | rows | trial | 58894 | 3120 | 272 | 13124 |
 | nightrider | code | main | 52476 | 5036 | 704 | 21580 |
 | nightrider | code | trial | 52476 | 5036 | 704 | 20019 |
+| nightrider | code | compiled | 52476 | 5036 | 704 | 20019 |
 | nightrider | rows | main | 60686 | 3120 | 272 | 21580 |
 | nightrider | rows | trial | 60686 | 3120 | 272 | 20019 |
 | hard | code | main | 52496 | 4892 | 686 | 49988 |
 | hard | code | trial | 52496 | 4892 | 686 | 48639 |
+| hard | code | compiled | 52496 | 4892 | 686 | 48639 |
 | hard | rows | main | 58894 | 3120 | 272 | 49988 |
 | hard | rows | trial | 58894 | 3120 | 272 | 48639 |
+
+</details>
+
+<details open>
+<summary>Timer work and storage with code slots</summary>
+
+Timer cycles cover all effects from the first timer to the register
+steps, including calls within that interval. Scans count entries to
+`ymxr_bmodel` over the tune. Padding is the unused space before
+`ymxr_ref`. The two builds have the same core size, fixed workspace,
+slot size and variable RAM for each tune.
+
+| Tune | Build | Timer mean (cycles) | Scans | Padding (bytes) | Emitted (bytes) | Distinct (bytes) |
+|---|---|---:|---:|---:|---:|---:|
+| airwolf | trial | 890.8 | 0 | 1142 | 74486 | 4580 |
+| airwolf | compiled | 620.5 | 0 | 668 | 74486 | 4580 |
+| nightrider | trial | 677.3 | 1 | 1028 | 170114 | 9594 |
+| nightrider | compiled | 471.5 | 1 | 878 | 170114 | 9594 |
+| hard | trial | 1240.1 | 0 | 1208 | 89570 | 13426 |
+| hard | compiled | 1019.6 | 0 | 770 | 89570 | 12170 |
+
+A fragment is the sequence appended to the code slot by one timer in
+one frame. Emitted sums all fragment lengths. Distinct counts each
+byte sequence once across the three timers. The comparison includes
+unused high bytes in immediate operands. These can differ between
+builds even when the chip writes match.
+
+The following means are cycles per frame. The scan comes before the
+timer steps. The other columns measure parts of the timer steps.
+
+| Tune | Build | Scheduled scan | Model routines | Slot writes |
+|---|---|---:|---:|---:|
+| airwolf | trial | 0.0 | 10.2 | 164.8 |
+| airwolf | compiled | 0.0 | 10.2 | 136.9 |
+| nightrider | trial | 0.1 | 3.4 | 79.3 |
+| nightrider | compiled | 0.1 | 3.4 | 92.6 |
+| hard | trial | 0.0 | 13.7 | 153.4 |
+| hard | compiled | 0.0 | 13.7 | 149.0 |
+
+The scan runs from `ymxr_bmodel` up to `ymxr_bmodeled`. The model
+routines span `ymxr_mtakek` up to `ymxr_mpre` and `ymxr_bres` up to
+`ymxr_bstop`. Slot writes count MOVE and CLR to `(a6)+`. Tests in
+the caller, address calculations and the rest of the instruction
+generation remain in the timer mean.
 
 </details>
 
@@ -304,18 +400,25 @@ and return. Each row is a mean over all frames.
 |---|---|---:|
 | Copy checks | main | 613.6 |
 | Copy checks | trial | 124.1 |
+| Copy checks | compiled | 124.1 |
 | DTX | main | 473.9 |
 | DTX | trial | 444.4 |
+| DTX | compiled | 444.4 |
 | Pitch changes | main | 503.7 |
 | Pitch changes | trial | 503.7 |
+| Pitch changes | compiled | 503.7 |
 | Register block | main | 617.2 |
 | Register block | trial | 499.8 |
+| Register block | compiled | 499.8 |
 | Ring and calls | main | 488.0 |
 | Ring and calls | trial | 488.0 |
+| Ring and calls | compiled | 488.0 |
 | Timer steps | main | 1375.8 |
 | Timer steps | trial | 1240.1 |
+| Timer steps | compiled | 1019.6 |
 | Voice preparation | main | 1276.7 |
 | Voice preparation | trial | 504.3 |
+| Voice preparation | compiled | 504.3 |
 
 </details>
 

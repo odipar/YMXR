@@ -204,7 +204,52 @@ def encode(a):
     return result, tables
 
 
-def include(packed, targets, tables):
+def specialize(a, rows, tables):
+    """Classify records offline. Keep the index, count column and record size."""
+    kinds = {
+        "airwolf": ("SQUARE", "SQUARE", "SQUARE"),
+        "nightrider": ("NONE", "LOOP", "NONE"),
+        "hard": ("ONE", "SYNC", "RATE"),
+    }[args.tune]
+    # An index can occur with different live counts. Use the short
+    # path only if every occurrence has the required count flag.
+    for i, events in enumerate(tables):
+        kind = kinds[i]
+        counts = {}
+        for row in rows:
+            at = 14 + i * 4
+            counts.setdefault(row[at], set()).add(bool(row[at + 3]))
+        scale = 2 if len(events) >= 64 else 4
+        bias = 128 - 4 * sum(not event[2] for event in events) if a.pitches else 4
+        tagged = {}
+        for j, event in enumerate(events):
+            ctrl, target, source, tag = event
+            index = (j * 4 + bias) if a.pitches else (j + 1) * scale
+            src = source & 127
+            if not target and counts[index] == {bool(ctrl)}:
+                if src and src != a.copy:
+                    _, length, repeat, cols = a.sources[src]
+                    if not repeat and len(cols) == 1:
+                        if (
+                            kind == "SQUARE"
+                            and length == 2
+                            and ctrl < 0x90
+                            and src < 32
+                        ):
+                            tag = src * 8
+                        if kind == "LOOP" and length > 2 and ctrl < 0x90 and src < 64:
+                            tag = src * 4
+                        if kind == "ONE" and length == 1 and ctrl >= 0xE0 and src < 32:
+                            tag = src * 8
+                if source == 0 and (ctrl & 0xF0) in (0x80, 0xC0):
+                    if kind == "RATE" or (kind == "SYNC" and ctrl & 0x40):
+                        tag = ctrl & 7
+            tagged[bytes((ctrl, target, source, tag))] = events[event]
+        tables[i] = tagged
+    return kinds
+
+
+def include(packed, targets, tables, rows):
     """Compile the live column offsets, constants and timer records for RMAC."""
     _, blob, _, _, stride, _ = packed
     slots = blob[24 : 24 + int.from_bytes(blob[8:10], "big")]
@@ -230,6 +275,17 @@ def include(packed, targets, tables):
     )
     for n in range(6):
         values[f"RH_COL{n}"] = read(n)
+    if args.specialize:
+        tables = tables.copy()
+        values["RH_PLANS"] = 1
+        for n, kind in enumerate(("NONE", "SQUARE", "LOOP", "ONE", "SYNC", "RATE")):
+            values["RH_" + kind] = n
+        for i, kind in enumerate(specialize(a, rows, tables)):
+            key = "abc"[i]
+            values["RH_KIND" + key] = values["RH_" + kind]
+            values["RH_COUNT" + key] = read(17 + 4 * i)
+            if kind == "SQUARE":
+                values["RH_REG" + key] = (8, 10, 9)[i]
     calls = ["                .macro  RH_TARGETS"]
     for key, (i, v) in zip("AB", active):
         values[f"RH_TIMER_{key}"] = i
@@ -264,13 +320,13 @@ def include(packed, targets, tables):
     return "\n".join(settings + calls + records) + "\n"
 
 
-def assemble(directory, packed, targets, tables):
+def assemble(directory, packed, targets, tables, rows):
     root = Path(t.ROOT) / "68k"
     source = root / "test/emu/rhyme_stream.S"
     directory.mkdir(parents=True, exist_ok=True)
     if any(directory.iterdir()):
         raise SystemExit("Use an empty build directory")
-    (directory / "rhyme.inc").write_text(include(packed, targets, tables))
+    (directory / "rhyme.inc").write_text(include(packed, targets, tables, rows))
     (directory / "tune.bin").write_bytes(packed[0])
     for fmt, out in [("-fb", "player.o"), ("-fr", "player.bin")]:
         subprocess.run(
@@ -338,6 +394,19 @@ def profile_steps(m, counter):
             steps[begin + block.index(bytes.fromhex("396c0006000a196c0008000c"))] = (
                 "lengths"
             )
+    # Split the generated instructions at timer boundaries. The next
+    # instruction at each boundary leaves a6 unchanged.
+    boundaries = {}
+    if args.buffer == "code" and "rh_tones" in s:
+        boundaries = {absaddr("rh_timer" + key): i for i, key in enumerate("abc")}
+        boundaries[absaddr("ymxr_regs")] = 3
+        m.fragments = Counter()
+        m.scans = 0
+        m.model_calls = m.slot_writes = 0
+        change, periods, recuts, stop = map(
+            absaddr, ("ymxr_mtakek", "ymxr_mpre", "ymxr_bres", "ymxr_bstop")
+        )
+
     m.profile = Counter()
     m.phase = None
     raw = counter.counter
@@ -349,9 +418,34 @@ def profile_steps(m, counter):
         inner(nxt)
         if pending and m.phase:
             pc = pending[0]
+            if boundaries:
+                # The envelope steps can return to ymxr_regs. Only the
+                # first visit ends the last timer fragment.
+                if pc in boundaries and m.phase != "regs":
+                    end = m.mu.reg_read(cycles.A[6])
+                    if boundaries[pc]:
+                        size = end - m.begin
+                        assert 0 <= size <= m.slot_size
+                        fragment = bytes(m.mu.mem_read(m.begin, size)) if size else b""
+                        m.fragments[fragment] += 1
+                    m.begin = end
+                if pc in steps and steps[pc] == "bmodel":
+                    m.scans += 1
             m.phase = steps.get(pc, m.phase)
             key = "reader" if m.span[0] <= pc < m.span[1] else m.phase
-            m.profile[key] += raw.cycles - old
+            elapsed = raw.cycles - old
+            m.profile[key] += elapsed
+            if boundaries and key in ("frame", "tick1_over", "tick2_over"):
+                if change <= pc < periods or recuts <= pc < stop:
+                    m.model_calls += elapsed
+                # MOVE to (a6)+ or CLR.B/W/L (a6)+.
+                op = (pending[1][0] << 8) | pending[1][1]
+                if (op >> 12 in (1, 2, 3) and op & 0xFC0 == 0xCC0) or op in (
+                    0x421E,
+                    0x425E,
+                    0x429E,
+                ):
+                    m.slot_writes += elapsed
 
     raw._settle = settle
 
@@ -413,7 +507,7 @@ def play(tune, m, n, varied=False):
     counter = t.CyclesOn(cycles)
     counter.attach(m, image=m.span)
     m.ct = counter
-    if args.tune == "sync-copies" or (args.tune == "hard" and args.buffer == "code"):
+    if args.tune == "sync-copies" or args.buffer == "code":
         profile_steps(m, counter)
     trace, plays = [], []
 
@@ -512,6 +606,17 @@ def report(label, trace, cost, m, blob, image, state, records):
     print(coverage, result, size, sep="\n", flush=True)
     if args.tune == "hard" and args.buffer == "code":
         advance_profile(m, label)
+    if args.buffer == "code" and label != "main":
+        assert sum(m.fragments.values()) == 3 * len(cost)
+        timer = sum(m.profile[k] for k in ("frame", "tick1_over", "tick2_over"))
+        space = s["ymxr_ref"] - s["rh_used"]
+        distinct = sum(map(len, m.fragments))
+        emitted = sum(len(k) * v for k, v in m.fragments.items())
+        row = f"| {name} | {label} | {timer/len(cost):.1f} | {m.scans} | {space} | {emitted} | {distinct} |"
+        parts = f"| {name} | {label} | {m.profile['bmodel']/len(cost):.1f} | {m.model_calls/len(cost):.1f} | {m.slot_writes/len(cost):.1f} |"
+        print(row, parts, sep="\n")
+        if args.check:
+            assert row in document and parts in document
     if args.check:
         assert result in document and size in document
         assert coverage in document
@@ -531,10 +636,10 @@ def compare():
     rows, tables = encode(a)
     trial = pack(a, b, rows)
     if args.build:
-        assemble(args.build, trial, targets, tables)
+        assemble(args.build, trial, targets, tables, rows)
         return
     with tempfile.TemporaryDirectory() as work:
-        candidate = assemble(Path(work), trial, targets, tables)
+        candidate = assemble(Path(work), trial, targets, tables, rows)
     t.with_movep(cycles)
     original = pack(a, b, list(map(bytes, a.rows)))
     orig = machine(original)
@@ -542,12 +647,15 @@ def compare():
     budget = report("main", ref, cost, orig, *original[1:4], b"")
     code, s = candidate
     m = machine(trial)
+    if args.buffer == "code":
+        m.slot_size = t.slot_bytes(a, candidate, 0)
     data = b"".join(event for table in tables for event in table)
     trace, cost = play(a, m, a.R, args.varied)
     assert len(trace) == len(ref)
     for i, (before, after) in enumerate(zip(ref, trace)):
         assert before == after, f"trace mismatch at frame {i}"
-    assert report("trial", trace, cost, m, *trial[1:4], data) <= budget
+    label = "compiled" if args.specialize else "trial"
+    assert report(label, trace, cost, m, *trial[1:4], data) <= budget
 
 
 if __name__ == "__main__":
@@ -566,7 +674,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--build", type=Path, help="assemble in an empty directory and skip emulation"
     )
+    parser.add_argument(
+        "--specialize",
+        action="store_true",
+        help="compile frequent timer changes for code slots",
+    )
     args = parser.parse_args()
+    if args.specialize and args.buffer != "code":
+        parser.error("--specialize requires --buffer code")
     if args.build and (args.check or args.varied or args.tune == "sync-copies"):
         parser.error("--build needs a private tune and excludes --check and --varied")
     if args.check and args.buffer and (args.varied or args.pairs):
