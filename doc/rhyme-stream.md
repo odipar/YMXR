@@ -39,6 +39,27 @@ the general paths for other tunes. In particular, the row trial omits
 the editable register block. It requires a host that leaves the words
 in the slot unchanged.
 
+## Prototype code
+
+The [68000 source](../68k/test/emu/rhyme_stream.S) has four steps.
+The benchmark assembles them with RMAC for the offsets of the selected
+core. The Python code packs the columns, generates the register reads
+and connects the steps to that core.
+
+| Label | Operation |
+|---|---|
+| `timer_record` | Read a command and apply a timer reset if set. |
+| `copy_mask` | Check which tone registers a running sync writes. |
+| `sync_slot` | Prepare the displacements and frame values. |
+| `play_sync` | Apply protected writes in the player with code slots. |
+
+**Why replace instructions after init?** This keeps the core size and
+the surrounding code fixed for each comparison. Init has already set
+the read sites and the handlers. The benchmark can then replace the
+selected steps in memory and compare the two runs. Those sites depend
+on the assembly of this revision. A release would need the selection
+in the build or linker and tests of init, stop and changes of tune.
+
 ## Work before playback
 
 1. Collect each distinct combination of timer control, target and source

@@ -237,7 +237,70 @@ def encode(a):
     return result, tables
 
 
-def timers(m, tab, tables, fix):
+def assemble_steps(m, targets, tables):
+    """Assemble the three timer paths with the offsets of the current core."""
+    pieces = []
+    records = BASE
+    handlers = absaddr("ymxr_at_synced")
+    for i, events in enumerate(tables):
+        voice = next(iter(targets[i]), 0)
+        timer = t.TIMER[i]
+        assert timer["shift"] == 0 and timer["ctrl"] & 0xFFFF in (
+            0xFA19,
+            0xFA1D,
+            0xFA1B,
+        )
+        displacement = m.word(handlers + 2 * i)
+        handler = handlers + (
+            displacement if displacement < 32768 else displacement - 65536
+        )
+        bias = 128 - 4 * sum(not event[2] for event in events) if a.pitches else 4
+        params = dict(
+            CODE_SLOT=args.buffer == "code",
+            RECUT=args.buffer == "code" and args.tune == "nightrider",
+            DOUBLE_INDEX=len(events) >= 64,
+            RECORD_BASE=records - bias,
+            CONTROL=timer["ctrl"],
+            PENDING=timer["ier"] + 4,
+            DROP=255 - (1 << timer["bit"]),
+            TIMER_ID=i,
+            EFFECT=s["WS_FX"] + i * s["FX_SIZE"],
+            DIRTY=s["WS_CDIRTY"],
+            SHAPE=s["FX_SHAPE"],
+            FIRST=s["FX_FIRST"],
+            SELECT_AT=s["FX_SELECT"],
+            HAS_SYNC=bool(targets[i]),
+            VOICE=voice,
+            VARIABLE=voice == a.voice,
+            HANDLER=handler,
+            FINE=absaddr("ymxr_fv") + 2 * voice * s["FV_STRIDE"],
+            FIXED_DISP=m.word(absaddr("ymxr_sdisp")),
+        )
+        if args.buffer == "code":
+            params.update(
+                TWO_SYNC=sum(map(bool, targets)) == 2,
+                GROUP_SIZE=s["SLOT"],
+                STRIDE=s["FV_STRIDE"],
+                ROW_WORD=(s["TWS_ROWL"] - s["TWS_FIRST"]) & 65535,
+                WRITE4=(s["TWS_W4"] - s["TWS_FIRST"]) & 65535,
+                WRITE5=(s["TWS_W5"] - s["TWS_FIRST"]) & 65535,
+            )
+        flags = [f"-d{k}=${int(v):X}" for k, v in params.items()]
+        binary, symbols = t.assembled(
+            "rhyme_stream.S", flags, os.path.join(t.ROOT, "68k/test/emu")
+        )
+        labels = ("timer_record", "copy_mask", "sync_slot", "play_sync", "steps_end")
+        pieces.append(
+            {
+                left: binary[symbols[left] : symbols[right]]
+                for left, right in zip(labels, labels[1:])
+            }
+        )
+        records += 4 * len(events)
+    return pieces
+
+
+def timers(m, tab, tables, fix, pieces):
     """Read control, target and source from a record. Retain the live count."""
     data = b""
     for i, d in enumerate(tables):
@@ -247,9 +310,6 @@ def timers(m, tab, tables, fix):
 
         start = loc("over")
 
-        def mem(k, n):
-            return bytes(m.mu.mem_read(loc(k), n))
-
         # Keep the existing count path at its original address.
         entry = moveq(0, 0) + tab.read(14 + 4 * i)
         recuts = args.buffer == "code" and args.tune == "nightrider"
@@ -258,28 +318,12 @@ def timers(m, tab, tables, fix):
         entry += branch(start + len(entry), loc("count"))
         assert start + len(entry) <= loc("count")
         fix[start] = entry
-        code = w(0xD040) if len(d) >= 64 else b""
-        if recuts:
-            code = w(0x50E8) + w(s["WS_CDIRTY"]) + code
-        bias = 4
         if a.pitches:
-            bias = 128 - 4 * sum(not event[2] for event in d)
             at = absaddr(f"ymxr_p{i}_cs")
             read = tab.read(14 + 4 * i, 1)
             assert len(read) in (2, 4) and m.word(at + 4) >> 8 == 0x6B
             fix[at] = read + (w(0x4E71) if len(read) == 2 else b"")
-        code += w(0x287C) + longword(BASE + len(data) - bias) + w(0xD8C0)
-        # Code slots emit three longwords for a stop. The plain and
-        # row players write the MFP directly.
-        coded_slot = args.buffer == "code"
-        stop = mem("rstop", 18 if coded_slot else 12)
-        code += w(0x141C) + w(0x0802) + w(6) + w(0x6700 + len(stop)) + stop
-        fx = s["WS_FX"] + i * s["FX_SIZE"]
-        target = w(0xC27C) + w(127) + w(0x1141) + w(fx)
-        if not coded_slot:
-            target += w(0x08A8) + w(6) + w(fx + s["FX_SHAPE"])
-        code += w(0x121C) + w(0x6A00 + len(target)) + target
-        code += w(0x1214)
+        code = pieces[i]["timer_record"]
         code += branch(code_at + len(code), loc("sget"), 0x6B00)
         code += branch(code_at + len(code), destination(m, loc("unset")))
         assert code_at + len(code) <= loc("sget"), (len(code), loc("sget") - code_at)
@@ -288,21 +332,11 @@ def timers(m, tab, tables, fix):
     return data
 
 
-def copy_mask(m, targets, fix):
+def copy_mask(m, fix, pieces):
     """Test FX_FIRST and the MFP control only for possible sync copies."""
     start = absaddr("ymxr_cregs")
     code = moveq(3, 0)
-    for i, vs in enumerate(targets):
-        if not vs:
-            continue
-        v = next(iter(vs))
-        fx = s["WS_FX"] + i * s["FX_SIZE"]
-        fv = absaddr("ymxr_fv") + 2 * v * s["FV_STRIDE"]
-        code += w(0x0CA8) + longword(fv) + w(fx + s["FX_FIRST"]) + w(0x660E)
-        code += (
-            w(0x1038) + w([0xFA19, 0xFA1D, 0xFA1B][i]) + w(0x0200) + w(7) + w(0x6704)
-        )
-        code += w(0x0043) + w(3 << (2 * v))
+    code += b"".join(piece["copy_mask"] for piece in pieces)
     code += branch(start + len(code), absaddr("ymxr_skregs"))
     assert start + len(code) < absaddr("ymxr_cread")
     fix[start] = code
@@ -352,7 +386,7 @@ def prepare_voice(a, tab, mem):
     return data
 
 
-def install_sync(a, m, tab, targets):
+def install_sync(a, m, tab, targets, pieces):
     """Emit the fixed voice paths in the space for the unused register path."""
     begin = absaddr("ymxr_skregs")
     spare = absaddr("ymxr_sregs")
@@ -408,46 +442,7 @@ def install_sync(a, m, tab, targets):
         disp = m.word(handlers + 2 * i)
         handler = handlers + (disp if disp < 32768 else disp - 65536)
 
-        def length(off):
-            return moveq(1, 0) + w(0x122C) + w(off + v) + w(0xD241)
-
-        # Only one length varies. For that voice, use the old length
-        # unless a new sync starts on this row.
-        if v != a.voice:
-            fixed = m.word(absaddr("ymxr_sdisp"))
-            part = (
-                w(0x22FC)
-                + longword(handler - 2)
-                + w(0x51EB)
-                + w(36 + i)
-                + w(0x22FC)
-                + w(fixed) * 2
-            )
-        else:
-            part = (
-                w(0x22FC)
-                + longword(handler - 2)
-                + length(6)
-                + w(0x3C33)
-                + w(0x1000)
-                + w(0x4A2B)
-                + w(36 + i)
-                + w(0x51EB)
-                + w(36 + i)
-                + w(0x6608)
-                + length(10)
-                + w(0x32F3)
-                + w(0x1000)
-                + w(0x32C6)
-            )
-        part += (
-            w(0x22FC)
-            + longword(absaddr("ymxr_fv") + 2 * v * s["FV_STRIDE"])
-            + w(0x32EC)
-            + w(2 * v - 6)
-            + w(0x0244)
-            + w(~(256 << v))
-        )
+        part = pieces[i]["sync_slot"]
         assert len(part) < 128
         emit(
             w(0x2A78)
@@ -504,7 +499,7 @@ def install_sync(a, m, tab, targets):
     return patches
 
 
-def coded(m, targets, tab):
+def coded(m, targets, tab, pieces):
     """Use only the sync targets of the tune when building code slots."""
 
     def mem(at, n):
@@ -521,20 +516,7 @@ def coded(m, targets, tab):
     if args.tune != "nightrider":
         start = absaddr("ymxr_cregs")
         out = w(0x2F0E) + moveq(3, 0)
-        # Advance models the timer. Read its select from the effect.
-        for i, vs in enumerate(targets):
-            if vs:
-                v = next(iter(vs))
-                fx = s["WS_FX"] + i * s["FX_SIZE"]
-                fv = absaddr("ymxr_fv") + 2 * v * s["FV_STRIDE"]
-                out += w(0x0CA8) + longword(fv) + w(fx + s["FX_FIRST"]) + w(0x660A)
-                out += (
-                    w(0x4A28)
-                    + w(fx + s["FX_SELECT"])
-                    + w(0x6704)
-                    + w(0x0043)
-                    + w(3 << (2 * v))
-                )
+        out += b"".join(piece["copy_mask"] for piece in pieces)
         out += branch(start + len(out), absaddr("ymxr_csteps"))
         assert start + len(out) < absaddr("ymxr_csteps")
         patches = {start: out}
@@ -549,32 +531,7 @@ def coded(m, targets, tab):
     for i, vs in enumerate(targets):
         if not vs:
             continue
-        v = next(iter(vs))
-        addr = absaddr("ymxr_at_synced")
-        handler = addr + int.from_bytes(mem(addr + 2 * i, 2), "big", signed=True)
-        part = w(0x2CFC) + longword(handler - 2)
-
-        def length(offset):
-            return moveq(1, 0) + w(0x122C) + w(offset + v) + w(0xD241)
-
-        if v == a.voice:
-            part += length(6) + w(0x3A35) + w(0x1000)
-            part += w(0x4A2D) + w(36 + i) + w(0x51ED) + w(36 + i) + w(0x6608)
-            part += length(10) + w(0x3CF5) + w(0x1000) + w(0x3CC5)
-        else:
-            part += (
-                w(0x51ED) + w(36 + i) + w(0x2CFC) + w(m.word(absaddr("ymxr_sdisp"))) * 2
-            )
-        part += w(0x2CFC) + longword(absaddr("ymxr_fv") + 2 * v * s["FV_STRIDE"])
-        part += (
-            w(0x3CEC)
-            + w(2 * v - 6)
-            + w(0x376C)
-            + w(2 * v - 6)
-            + w(2 * v)
-            + w(0x0244)
-            + w(~(256 << v))
-        )
+        part = pieces[i]["sync_slot"]
         assert len(part) < 128
         code += (
             w(0x0C28)
@@ -606,15 +563,7 @@ def coded(m, targets, tab):
     p = absaddr("ymxr_pfirstc")
     old = mem(p, 150)
     assert old[:6] == bytes.fromhex("245f48e70316")
-    single = old[32:62]
-    assert single[-2:] == w(0x46C6)
-    ret = w(0x4CDF) + w(0x28C0) + w(0x588A) + w(0x4ED2)
-    op = w(0x245F) + w(0x48E7) + w(0x0314)
-    if a.voice == 2:
-        op += w(0x548A) + old[12:26] + single + ret
-    else:
-        op += w(0x3E1A) + old[12:30] + w(0x6600 + len(single) + len(ret)) + single + ret
-        op += old[64 : old.index(w(0xB5CE), 90)] + w(0x46C6) + ret
+    op = pieces[0]["play_sync"]
     assert len(op) <= old.index(w(0x4ED2)) + 2
     patches[p] = op
     # Compute the selected period and length once. The existing
@@ -892,12 +841,13 @@ def compare():
     budget = report("main", ref, cost, orig, blob, image, state, b"")
     rows, tables = encode(a)
     m, blob, image, state, stride = pack(a, b, rows)
+    pieces = assemble_steps(m, targets, tables)
     tab = Table(blob, 1 if args.buffer == "rows" else stride)
     if args.buffer == "code":
-        fix = coded(m, targets, tab)
+        fix = coded(m, targets, tab, pieces)
     else:
-        fix = install_sync(a, m, tab, targets)
-        copy_mask(m, targets, fix)
+        fix = install_sync(a, m, tab, targets, pieces)
+        copy_mask(m, fix, pieces)
         if args.buffer:
             # The host leaves the register block unchanged in this trial.
             # The slot already has a valid BS_BLOCK after init.
@@ -907,7 +857,7 @@ def compare():
             )
             merge = absaddr("ymxr_bfrow")
             fix[merge] = branch(merge, absaddr("ymxr_frow"), 0x6100)
-    data = timers(m, tab, tables, fix)
+    data = timers(m, tab, tables, fix, pieces)
     install(m, data, fix)
     trace, cost = play(a, m, a.R, args.varied)
     assert len(trace) == len(ref)
